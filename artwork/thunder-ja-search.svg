@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="128" height="128" viewBox="-72 -72 128 128">
+  <title>封筒に重ねた虫眼鏡と朱色の「あ」</title>
+  <g id="page1">
+    <path d="M-64-47V5C-64 8.3125-61.3125 11-58 11H17C20.3125 11 23 8.3125 23 5V-47C23-50.3125 20.3125-53 17-53H-58C-61.3125-53-64-50.3125-64-47Z" fill="#d9e8ed" />
+    <path d="M-64-47V5C-64 8.3125-61.3125 11-58 11H17C20.3125 11 23 8.3125 23 5V-47C23-50.3125 20.3125-53 17-53H-58C-61.3125-53-64-50.3125-64-47Z" stroke="#fffaf2" fill="none" stroke-width="10.0001" stroke-miterlimit="10" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M-64-47V5C-64 8.3125-61.3125 11-58 11H17C20.3125 11 23 8.3125 23 5V-47C23-50.3125 20.3125-53 17-53H-58C-61.3125-53-64-50.3125-64-47Z" fill="#d9e8ed" />
+    <path d="M-64-47V5C-64 8.3125-61.3125 11-58 11H17C20.3125 11 23 8.3125 23 5V-47C23-50.3125 20.3125-53 17-53H-58C-61.3125-53-64-50.3125-64-47Z" stroke="#22445d" fill="none" stroke-width="5.00005" stroke-miterlimit="10" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M-60-48L-24-21L17-47" stroke="#22445d" fill="none" stroke-width="5.00005" stroke-miterlimit="10" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M26 20L46 40" stroke="#fffaf2" fill="none" stroke-width="19.0002" stroke-miterlimit="10" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M26 20L46 40" stroke="#22445d" fill="none" stroke-width="13.0001" stroke-miterlimit="10" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M38-1C38-19.2266 23.2266-34 5-34S-28-19.2266-28-1S-13.2266 32 5 32S38 17.2266 38-1Z" fill="#fffaf2" />
+    <path d="M38-1C38-19.2266 23.2266-34 5-34S-28-19.2266-28-1S-13.2266 32 5 32S38 17.2266 38-1Z" stroke="#fffaf2" fill="none" stroke-width="13.0001" stroke-miterlimit="10" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M38-1C38-19.2266 23.2266-34 5-34S-28-19.2266-28-1S-13.2266 32 5 32S38 17.2266 38-1Z" fill="#fffaf2" />
+    <path d="M38-1C38-19.2266 23.2266-34 5-34S-28-19.2266-28-1S-13.2266 32 5 32S38 17.2266 38-1Z" stroke="#22445d" fill="none" stroke-width="5.00005" stroke-miterlimit="10" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M-12.1992-13.4687C-3.0273-12.8984 7.0078-14.043 17.8984-16.9102" stroke="#bc3e29" fill="none" stroke-width="5.40005" stroke-miterlimit="10" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M1.1289-24.6484C-2.3086-10.4609-4.4609 6.3086 1.9883 16.1992" stroke="#bc3e29" fill="none" stroke-width="5.40005" stroke-miterlimit="10" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M13.6016-8.7383C10.1602 2.8711-1.0195 15.7695-10.0508 16.6289C-18.6484 17.4883-16.0703 5.8789-9.1914 .2891C-2.7383-5.3008 6.2891-7.8789 14.0313-5.7305C30.371-2.2891 29.941 15.7695 12.3086 21.3594" stroke="#bc3e29" fill="none" stroke-width="5.40005" stroke-miterlimit="10" stroke-linecap="round" stroke-linejoin="round" />
+  </g>
+</svg>

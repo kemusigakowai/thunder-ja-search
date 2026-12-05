@@ -1,0 +1,1085 @@
+{
+  "diagnosticsCopy": {
+    "message": "環境情報をコピー"
+  },
+  "diagnosticsCopied": {
+    "message": "環境情報をコピーしました。"
+  },
+  "diagnosticsCopyFailed": {
+    "message": "コピーできませんでした。"
+  },
+  "versionLabel": {
+    "message": "バージョン：$1"
+  },
+  "defaultExcludeQuotes": {
+    "message": "既定で引用部分を除く"
+  },
+  "defaultExcludeSignatures": {
+    "message": "既定で署名部分を除く"
+  },
+  "defaultUseRomaji": {
+    "message": "既定でローマ字でも探す"
+  },
+  "excludeQuotes": {
+    "message": "引用部分を除く"
+  },
+  "excludeSignatures": {
+    "message": "署名部分を除く"
+  },
+  "quotedBodyMatch": {
+    "message": "引用内のみ"
+  },
+  "signatureBodyMatch": {
+    "message": "（署名内の一致）"
+  },
+  "themeLabel": {
+    "message": "テーマ"
+  },
+  "themeSystem": {
+    "message": "システムに従う"
+  },
+  "themeLight": {
+    "message": "ライト"
+  },
+  "themeDark": {
+    "message": "ダーク"
+  },
+  "settingsReturnSearch": {
+    "message": "← 検索画面に戻る"
+  },
+  "settingsFolderTab": {
+    "message": "検索対象"
+  },
+  "settingsAliasTab": {
+    "message": "辞書登録"
+  },
+  "settingsMaintenanceTab": {
+    "message": "データ管理"
+  },
+  "settingsAliasEmpty": {
+    "message": "辞書に登録されている項目はありません。"
+  },
+  "searchTitle": {
+    "message": "Thunder JA Search"
+  },
+  "optionsTitle": {
+    "message": "Thunder JA Searchの設定"
+  },
+  "openOptions": {
+    "message": "設定"
+  },
+  "openSearch": {
+    "message": "検索画面を開く"
+  },
+  "queryLabel": {
+    "message": "検索語"
+  },
+  "queryPlaceholder": {
+    "message": "ここに検索ワードを入力してください"
+  },
+  "searchButton": {
+    "message": "検索"
+  },
+  "cancelSearch": {
+    "message": "中止"
+  },
+  "modeLabel": {
+    "message": "照合方法"
+  },
+  "normalizedMode": {
+    "message": "通常検索"
+  },
+  "kanaMode": {
+    "message": "かな・カナを区別しない"
+  },
+  "literalMode": {
+    "message": "原文検索"
+  },
+  "folderLabel": {
+    "message": "アカウント／フォルダー"
+  },
+  "allFolders": {
+    "message": "選択済みの全フォルダー"
+  },
+  "readLabel": {
+    "message": "既読・未読"
+  },
+  "flaggedLabel": {
+    "message": "スター"
+  },
+  "attachmentLabel": {
+    "message": "添付ファイル"
+  },
+  "anyCondition": {
+    "message": "指定なし"
+  },
+  "unreadOnly": {
+    "message": "未読のみ"
+  },
+  "readOnly": {
+    "message": "既読のみ"
+  },
+  "flaggedOnly": {
+    "message": "スターあり"
+  },
+  "unflaggedOnly": {
+    "message": "スターなし"
+  },
+  "attachmentYes": {
+    "message": "添付あり"
+  },
+  "attachmentNo": {
+    "message": "添付なし"
+  },
+  "useContacts": {
+    "message": "連絡先の名前・別名・読みも検索する"
+  },
+  "resultHeading": {
+    "message": "検索結果"
+  },
+  "noSubject": {
+    "message": "（件名なし）"
+  },
+  "unknownDate": {
+    "message": "送信日不明"
+  },
+  "previousResultCount": {
+    "message": "前回の結果（$1件）"
+  },
+  "noResults": {
+    "message": "一致するメールはありません。"
+  },
+  "searchStale": {
+    "message": "検索中に検索用データが更新されました。もう一度検索すると最新の結果を表示できます。"
+  },
+  "messageMissing": {
+    "message": "このメールは移動または削除された可能性があります。Thunderbirdのフォルダーを確認してください。"
+  },
+  "messageOpening": {
+    "message": "メールを開いています…"
+  },
+  "candidateHeading": {
+    "message": "開くメールを選択"
+  },
+  "candidateHelp": {
+    "message": "件名や差出人が同じメールが複数あります。日時や本文の一部を確認して選択してください。"
+  },
+  "closeDialog": {
+    "message": "閉じる"
+  },
+  "indexHeading": {
+    "message": "検索の準備状況"
+  },
+  "indexPaused": {
+    "message": "一時停止中です。再開するまで、新しいメールは検索に反映されません。"
+  },
+  "indexResumed": {
+    "message": "検索用データの作成を再開しました。"
+  },
+  "indexLastChecked": {
+    "message": "最終確認：$1"
+  },
+  "indexMeaning": {
+    "message": "初回設定時やメール受信時は、裏側で少しずつ検索用データを更新します。処理中でも検索できます。"
+  },
+  "scopeHeading": {
+    "message": "検索対象"
+  },
+  "noFolders": {
+    "message": "利用できるフォルダーがありません。Thunderbirdのアカウント設定を確認して、この画面を開き直してください。"
+  },
+  "fetchNotice": {
+    "message": "検索用データはこの端末内だけに保存されます（IMAPでは受信時にサーバーと通信します）。"
+  },
+  "saveScope": {
+    "message": "検索対象を確定（$1フォルダー）"
+  },
+  "pauseIndex": {
+    "message": "一時停止"
+  },
+  "resumeIndex": {
+    "message": "再開"
+  },
+  "retryIndex": {
+    "message": "失敗した本文を再試行"
+  },
+  "rebuildIndex": {
+    "message": "検索用データを再構築"
+  },
+  "clearIndex": {
+    "message": "検索用データを消去"
+  },
+  "clearConfirm": {
+    "message": "検索用データを消去し、自動更新を一時停止します。メール本体は削除されません。続けますか？"
+  },
+  "indexCleared": {
+    "message": "検索用データを消去しました。「再開」で選択済みフォルダーの検索用データを作り直せます。"
+  },
+  "rebuildStarted": {
+    "message": "検索用データの作り直しを開始しました。設定画面を閉じても処理は続き、作成中も検索できます。"
+  },
+  "retryStarted": {
+    "message": "読み込めなかったメールの再取得を開始しました。設定画面を閉じても処理は続きます。"
+  },
+  "rebuildHelp": {
+    "message": "検索結果が正しく表示されないときに、保存済みの本文から検索用データを作り直せます。作成中も検索できます。"
+  },
+  "rebuildConfirm": {
+    "message": "保存済みの本文から検索用データを作り直しますか？"
+  },
+  "diagnosticsHeading": {
+    "message": "診断情報"
+  },
+  "diagnosticsHelp": {
+    "message": "メールの内容や検索語を含めず、処理時間と件数だけをこの端末内に集計します。"
+  },
+  "diagnosticsExport": {
+    "message": "診断情報を書き出す"
+  },
+  "defaultsHeading": {
+    "message": "検索設定"
+  },
+  "defaultMode": {
+    "message": "既定の照合方法"
+  },
+  "modeHelp": {
+    "message": "通常検索は全角・半角、漢字の異体字、送り仮名の違い（申し込み・申込など）、欧文のアクセント記号や記号の違いをまとめて探します。「かな・カナを区別しない」はひらがなとカタカナも区別せず、原文検索は入力した表記どおりに探します。"
+  },
+  "enableContacts": {
+    "message": "連絡先の名前・別名・読みも検索する"
+  },
+  "contactsHelp": {
+    "message": "有効にするとアドレス帳の読み取り許可を求めます。無効にすると連絡先の検索用データを消去し、権限を解除します。"
+  },
+  "refreshContacts": {
+    "message": "連絡先を再取得"
+  },
+  "contactsUpdated": {
+    "message": "連絡先を$1件取得しました。"
+  },
+  "contactsRemoved": {
+    "message": "連絡先の検索用データを消去し、権限を解除しました。"
+  },
+  "settingsSaved": {
+    "message": "保存しました。"
+  },
+  "working": {
+    "message": "処理中…"
+  },
+  "errorGeneric": {
+    "message": "操作を完了できませんでした。設定画面で状態を確認し、再試行してください。"
+  },
+  "errorQuota": {
+    "message": "検索用データの保存容量が不足しています。設定画面で対象フォルダーを減らすか、検索用データを消去して作り直してください。"
+  },
+  "errorBackground": {
+    "message": "検索機能に接続できません。タブを開き直してください。"
+  },
+  "errorResponse": {
+    "message": "応答を受け取れませんでした。タブを開き直してください。"
+  },
+  "errorPermission": {
+    "message": "連絡先の権限を取得・変更できませんでした。メールの検索は引き続き使えます。"
+  },
+  "errorContactFormat": {
+    "message": "連絡先データを読み取れませんでした。アドレス帳を確認して再取得してください。"
+  },
+  "errorContacts": {
+    "message": "連絡先を取得できませんでした。権限とアドレス帳を確認して再取得してください。"
+  },
+  "errorQuery": {
+    "message": "検索式を確認してください。引用符の閉じ忘れや、日付・条件の形式に誤りがあります。"
+  },
+  "errorQueryLength": {
+    "message": "検索語が長すぎます。8,192文字以内で指定してください。"
+  },
+  "errorQueryTerms": {
+    "message": "検索語が多すぎます。64語以内で指定してください。"
+  },
+  "errorSchema": {
+    "message": "検索用データの保存形式に対応していません。拡張機能のバージョンを確認してください。"
+  },
+  "filterHeading": {
+    "message": "絞り込み"
+  },
+  "clearFilters": {
+    "message": "解除"
+  },
+  "searchSettingsHeading": {
+    "message": "検索設定"
+  },
+  "resultFolderLabel": {
+    "message": "フォルダー："
+  },
+  "unknownSender": {
+    "message": "（差出人なし）"
+  },
+  "indexHeaderPhaseFetching": {
+    "message": "メールを確認中です（$1通を確認済み）。"
+  },
+  "indexPhaseFetching": {
+    "message": "メールを確認中です（$1通中 $2通の本文を読み込み済み）。"
+  },
+  "indexPhaseIndexing": {
+    "message": "検索の準備中です（$2通中$1通）。"
+  },
+  "totalCount": {
+    "message": "$1件"
+  },
+  "queryResultsTitle": {
+    "message": "「$1」の検索結果"
+  },
+  "filterResultsTitle": {
+    "message": "絞り込み結果"
+  },
+  "indexFailedCount": {
+    "message": "本文を取得できなかったメールが$1通あります。「再試行」で取得をやり直せます。"
+  },
+  "indexUnavailableCount": {
+    "message": "本文を取得できないメール $1通"
+  },
+  "indexEncryptedCount": {
+    "message": "暗号化により対象外 $1通"
+  },
+  "indexRetryWaitingCount": {
+    "message": "再試行待ち $1通"
+  },
+  "fileCoverage": {
+    "message": "添付ファイル確認済み：$1通"
+  },
+  "fileCoverageDisabled": {
+    "message": "添付ファイルの中身は設定で対象外です。"
+  },
+  "scopeCount": {
+    "message": "選択中：$1フォルダー"
+  },
+  "scopeRemoveWarning": {
+    "message": "保存すると、対象から外す$1フォルダーの検索用データを端末から消去します。メール本体は残ります。"
+  },
+  "scopeSelectChildrenLabel": {
+    "message": "$1と下部フォルダーを一括選択"
+  },
+  "scopeClearChildrenLabel": {
+    "message": "$1と下部フォルダーを一括解除"
+  },
+  "scopeSelectChildren": {
+    "message": "下部フォルダーを一括選択"
+  },
+  "scopeClearChildren": {
+    "message": "下部フォルダーを一括解除"
+  },
+  "allAccounts": {
+    "message": "すべてのアカウント"
+  },
+  "noSelectedFolders": {
+    "message": "この条件で選択中のフォルダーはありません。"
+  },
+  "noMatchingFolders": {
+    "message": "一致するフォルダーがありません。"
+  },
+  "removeContentWarning": {
+    "message": "保存すると、検索用の本文・添付ファイル名・添付ファイルの中身を端末から消去します。元のメールと添付は残ります。"
+  },
+  "removeFileContentWarning": {
+    "message": "保存すると、添付ファイルから取得したテキストを端末から消去します。メール本文と添付ファイル名は引き続き検索できます。"
+  },
+  "clearScope": {
+    "message": "検索対象をすべて解除"
+  },
+  "scopeAlreadySaved": {
+    "message": "検索対象は確定済み"
+  },
+  "chooseFolder": {
+    "message": "検索対象のフォルダーを選択してください"
+  },
+  "selectInbox": {
+    "message": "受信トレイを選択"
+  },
+  "selectCommonFolders": {
+    "message": "主要フォルダーを選択"
+  },
+  "levelHeaders": {
+    "message": "件名・差出人・宛先まで"
+  },
+  "levelBody": {
+    "message": "メール本文・添付ファイル名まで（推奨）"
+  },
+  "levelFiles": {
+    "message": "添付ファイルの中身まで"
+  },
+  "advancedSettingsHeading": {
+    "message": "詳細設定（検索用データの管理・診断）"
+  },
+  "contentLevelLabel": {
+    "message": "アクセス権限"
+  },
+  "onlySelectedFolders": {
+    "message": "選択済みだけ表示"
+  },
+  "filterFolderNames": {
+    "message": "フォルダー名で絞り込む"
+  },
+  "accountLabel": {
+    "message": "アカウント"
+  },
+  "scopeChanged": {
+    "message": "別の画面で検索対象が変更されました。この画面を開き直して選択を確認してください。"
+  },
+  "queryErrorAt": {
+    "message": "「$1」：$2"
+  },
+  "queryUnclosedQuote": {
+    "message": "末尾に閉じる引用符（\"）を追加してください。"
+  },
+  "queryBadEscape": {
+    "message": "引用符（\"）の中で \\（円記号／バックスラッシュ）を探すには、\\\\ のように2つ続けて入力してください。"
+  },
+  "queryMissingValue": {
+    "message": "検索する値を入力してください。"
+  },
+  "queryBadSubjectState": {
+    "message": "件名状態には「無題」を指定してください。"
+  },
+  "queryBadPeriod": {
+    "message": "期間には「先月」「過去7日」や「2026年3月」などを指定してください。"
+  },
+  "queryBadDate": {
+    "message": "実在する日付を「2026-03-31」などの形式で指定してください。"
+  },
+  "searchCoverageSettings": {
+    "message": "検索対象を変更"
+  },
+  "retryKana": {
+    "message": "かな・カナを区別せずに再検索"
+  },
+  "coverageBodyPending": {
+    "message": "本文の読み込み待ち $1通"
+  },
+  "coverageBodyDisabled": {
+    "message": "本文・添付ファイル名・添付ファイルの中身は設定で対象外です。"
+  },
+  "indexReady": {
+    "message": "準備完了（$1通を検索できます）。"
+  },
+  "indexEmpty": {
+    "message": "検索できるメールはまだありません。"
+  },
+  "indexPreparing": {
+    "message": "$1通を検索できます。本文の読み込みを待っているメールが$2通あります。"
+  },
+  "pageSizeLabel": {
+    "message": "1ページの表示件数"
+  },
+  "coverageBodyUnavailable": {
+    "message": "本文を検索できないメール $1通"
+  },
+  "coverageUpdateFailed": {
+    "message": "メールの更新に失敗しました。一部のメールが検索結果に含まれない可能性があります。"
+  },
+  "coverageInitialScan": {
+    "message": "メールを読み込み中です。"
+  },
+  "querySuggestions": {
+    "message": "検索項目の入力候補"
+  },
+  "romajiExample": {
+    "message": "ローマ字入力で件名・差出人・宛先の読みを探します（例：tanaka mitu）"
+  },
+  "searchRomaji": {
+    "message": "ローマ字でも探す"
+  },
+  "searchFirstResult": {
+    "message": "最初の検索結果へ"
+  },
+  "queryHint": {
+    "message": "項目名は Tab で補完します。値を入力して Enter または空白で確定し、条件をクリックすると編集できます。入力欄が空のときは Backspace で末尾の条件を削除します。"
+  },
+  "searchAdvanced": {
+    "message": "詳細条件"
+  },
+  "searchFieldSubject": {
+    "message": "件名"
+  },
+  "searchFieldPerson": {
+    "message": "相手（差出人・宛先）"
+  },
+  "searchExcludedTerms": {
+    "message": "含まない語句"
+  },
+  "searchPeriod": {
+    "message": "期間"
+  },
+  "periodToday": {
+    "message": "今日"
+  },
+  "periodPast30Days": {
+    "message": "過去30日"
+  },
+  "periodPastWeek": {
+    "message": "過去7日"
+  },
+  "periodThisMonth": {
+    "message": "今月"
+  },
+  "periodLastMonth": {
+    "message": "先月"
+  },
+  "periodLastYear": {
+    "message": "昨年"
+  },
+  "searchAfter": {
+    "message": "開始日"
+  },
+  "searchUntil": {
+    "message": "終了日"
+  },
+  "searchPlaces": {
+    "message": "検索カテゴリ"
+  },
+  "searchApply": {
+    "message": "この条件で検索"
+  },
+  "searchQueryGuide": {
+    "message": "検索式の書き方"
+  },
+  "searchRestore": {
+    "message": "直前の検索に戻る"
+  },
+  "searchDateOrder": {
+    "message": "検索結果の並び順"
+  },
+  "searchNewest": {
+    "message": "新しい順"
+  },
+  "dateLabel": {
+    "message": "日時"
+  },
+  "relevanceNeedsTerms": {
+    "message": "関連度順は検索語を指定すると選べます。"
+  },
+  "searchRelevance": {
+    "message": "関連度順"
+  },
+  "searchGroupThreads": {
+    "message": "スレッド表示"
+  },
+  "searchThreadCount": {
+    "message": "$1スレッド（$2通）"
+  },
+  "searchThreadRange": {
+    "message": "$3〜$4 / $1スレッド（$2通）"
+  },
+  "searchThreadBadge": {
+    "message": "ほか$1通のスレッドを表示"
+  },
+  "searchThreadCollapse": {
+    "message": "スレッドを折りたたむ"
+  },
+  "searchThreadShow": {
+    "message": "「$1」のスレッドのほか$2通を表示"
+  },
+  "searchThreadHide": {
+    "message": "「$1」の一致メールを折りたたむ"
+  },
+  "searchOldest": {
+    "message": "古い順"
+  },
+  "searchResultView": {
+    "message": "結果の表示形式"
+  },
+  "searchViewExcerpt": {
+    "message": "抜粋"
+  },
+  "searchViewList": {
+    "message": "一覧"
+  },
+  "searchWidenScope": {
+    "message": "設定済みの全フォルダーで再検索"
+  },
+  "searchSetup": {
+    "message": "初回設定：検索対象を選ぶ"
+  },
+  "searchSetupHelp": {
+    "message": "受信トレイなどを選んで検索対象を確定すると、すぐに検索を始められます。"
+  },
+  "searchQuick": {
+    "message": "クイック絞り込み"
+  },
+  "searchRecent": {
+    "message": "最近の検索履歴"
+  },
+  "searchClearRecent": {
+    "message": "履歴の消去"
+  },
+  "searchFieldFrom": {
+    "message": "差出人"
+  },
+  "sortDateAscAction": {
+    "message": "日時を古い順に並べ替える"
+  },
+  "sortDateDesc": {
+    "message": "日時 ↓"
+  },
+  "searchFieldFolder": {
+    "message": "フォルダー"
+  },
+  "searchPagination": {
+    "message": "検索結果のページ"
+  },
+  "queryGuideHeading": {
+    "message": "検索式の書き方ガイド"
+  },
+  "guideSpaces": {
+    "message": "空白で区切ると、すべての語を含むメールを探します。"
+  },
+  "guideRomaji": {
+    "message": "「ローマ字でも探す」をオンにすると、$1 のように名前と件名の読みを続けて入力できます。英数字の型番やメールアドレスはそのまま探せます。"
+  },
+  "guideColon": {
+    "message": "項目の後のコロンは全角（：）と半角（:）のどちらも使えます。"
+  },
+  "guideQuotes": {
+    "message": "空白を含む語句は $1 のように半角の引用符で囲みます。"
+  },
+  "guideExamples": {
+    "message": "よく使う例（クリックで検索欄に入ります）"
+  },
+  "guideExampleTerms": {
+    "message": "両方の語を含む"
+  },
+  "guideExamplePerson": {
+    "message": "田中さんとの先月のメール"
+  },
+  "guideExampleSubject": {
+    "message": "件名に請求書を含み、通知を除く"
+  },
+  "guideExampleFile": {
+    "message": "添付ファイルの中身から探す"
+  },
+  "guideExampleReading": {
+    "message": "件名や人名を読みから探す"
+  },
+  "guideFieldList": {
+    "message": "使える項目の一覧"
+  },
+  "guideJapanese": {
+    "message": "日本語"
+  },
+  "guideEnglish": {
+    "message": "英語"
+  },
+  "guideDateBounds": {
+    "message": "開始日と終了日は指定した日を含みます。従来の「終了日より前（before）」は指定した日を含みません。"
+  },
+  "searchPageRange": {
+    "message": "$2〜$3 / $1件"
+  },
+  "searchPreviewFull": {
+    "message": "1〜$1件（集計中…）"
+  },
+  "searchPreviewPartial": {
+    "message": "検索中…（$1件）"
+  },
+  "searchPageLoading": {
+    "message": "読み込み中…（$1ページ目）"
+  },
+  "searchPageNumber": {
+    "message": "$1ページ目"
+  },
+  "previousPage": {
+    "message": "« 前へ"
+  },
+  "nextPage": {
+    "message": "次へ »"
+  },
+  "launchOutsideScope": {
+    "message": "表示中のフォルダーは検索対象外のため、設定済みの全フォルダーで検索します。"
+  },
+  "launchUnavailable": {
+    "message": "表示中のフォルダーを取得できなかったため、設定済みの全フォルダーで検索します。"
+  },
+  "scopeEmpty": {
+    "message": "検索対象がまだ設定されていません。"
+  },
+  "romajiDisabled": {
+    "message": "原文検索では無効"
+  },
+  "searchLoading": {
+    "message": "検索中…"
+  },
+  "sortDateAsc": {
+    "message": "日時 ↑"
+  },
+  "sortDateDescAction": {
+    "message": "日時を新しい順に並べ替える"
+  },
+  "searchDateOrderInvalid": {
+    "message": "終了日は開始日以降の日付にしてください。"
+  },
+  "searchAllMessages": {
+    "message": "すべてのメール"
+  },
+  "searchRestoreLabel": {
+    "message": "直前の検索に戻る（$1）"
+  },
+  "searchRemoveCondition": {
+    "message": "$1 を解除"
+  },
+  "searchFieldBody": {
+    "message": "本文"
+  },
+  "searchFieldTo": {
+    "message": "宛先"
+  },
+  "searchFieldAttachment": {
+    "message": "添付ファイル名"
+  },
+  "searchFieldFile": {
+    "message": "添付ファイルの中身"
+  },
+  "placeDisabled": {
+    "message": "設定で対象外"
+  },
+  "placeRequired": {
+    "message": "検索カテゴリを少なくとも1つ選んでください。"
+  },
+  "placesSummary": {
+    "message": "検索カテゴリ：$1"
+  },
+  "relatedSender": {
+    "message": "この差出人"
+  },
+  "relatedSameSubject": {
+    "message": "同じ件名で探す"
+  },
+  "relatedSearch": {
+    "message": "関連検索"
+  },
+  "relatedFrom": {
+    "message": "$1で絞る"
+  },
+  "relatedExcludeFrom": {
+    "message": "$1を除外する"
+  },
+  "relatedPerson": {
+    "message": "$1との送受信を見る"
+  },
+  "relatedMenuLabel": {
+    "message": "$1の関連検索"
+  },
+  "searchStateUnread": {
+    "message": "未読"
+  },
+  "searchStateFlagged": {
+    "message": "スター付き"
+  },
+  "searchAttachmentIcon": {
+    "message": "添付"
+  },
+  "searchVisitedTitle": {
+    "message": "この検索タブで確認済み"
+  },
+  "searchAllAccountFolders": {
+    "message": "$1（対象フォルダーすべて）"
+  },
+  "searchResultTo": {
+    "message": "宛先：$1"
+  },
+  "searchResultFrom": {
+    "message": "差出人：$1"
+  },
+  "searchVisitedLabel": {
+    "message": "$1、確認済み"
+  },
+  "guideQueryTerms": {
+    "message": "会議 資料"
+  },
+  "guideQueryPerson": {
+    "message": "相手：田中 期間：先月"
+  },
+  "guideQuerySubject": {
+    "message": "件名：請求書 除外：通知"
+  },
+  "guideQueryFile": {
+    "message": "添付本文：議事録"
+  },
+  "guideQueryReading": {
+    "message": "読み：こうがく"
+  },
+  "guideRomajiQuery": {
+    "message": "tanaka mitu"
+  },
+  "guideQuotedQuery": {
+    "message": "\"第1回 会議\""
+  },
+  "confirmedConditions": {
+    "message": "確定した検索条件"
+  },
+  "pillEditTitle": {
+    "message": "条件を編集"
+  },
+  "pillEditValueLabel": {
+    "message": "$1の値"
+  },
+  "pillInvalidValue": {
+    "message": "条件の値を確認してください。"
+  },
+  "pillConfirm": {
+    "message": "確定"
+  },
+  "showFilters": {
+    "message": "» 絞り込み"
+  },
+  "hideFilters": {
+    "message": "« 隠す"
+  },
+  "showPreview": {
+    "message": "プレビューを表示"
+  },
+  "hidePreview": {
+    "message": "プレビューを隠す"
+  },
+  "previewTitle": {
+    "message": "プレビュー"
+  },
+  "previewCloseLabel": {
+    "message": "プレビューを閉じる"
+  },
+  "previewOpenInApp": {
+    "message": "別タブで開く"
+  },
+  "previewPrevMatch": {
+    "message": "↑ 前の一致"
+  },
+  "previewPrevMatchTitle": {
+    "message": "前の一致（Shift+F3 / Shift+N）"
+  },
+  "previewNextMatch": {
+    "message": "↓ 次の一致"
+  },
+  "previewNextMatchTitle": {
+    "message": "次の一致（F3 / N）"
+  },
+  "previewEmptyPrompt": {
+    "message": "結果を選ぶと本文を表示します。ダブルクリックまたは Enter で別タブで開けます。"
+  },
+  "previewLoading": {
+    "message": "本文を読み込み中…"
+  },
+  "previewFetchFailed": {
+    "message": "本文を取得できません。「別タブで開く」からメールを確認してください。"
+  },
+  "previewBodyEmpty": {
+    "message": "本文は空です。"
+  },
+  "previewBodyMissing": {
+    "message": "検索用の本文がありません。「別タブで開く」からメールを確認してください。"
+  },
+  "previewLegacyRecipients": {
+    "message": "宛先（Cc等を含む）"
+  },
+  "previewHeaderCc": {
+    "message": "Cc"
+  },
+  "previewHeaderBcc": {
+    "message": "Bcc"
+  },
+  "previewQuotedOnlyNote": {
+    "message": "（引用内の一致）"
+  },
+  "previewTruncatedNote": {
+    "message": "（強調表示は$1か所まで）"
+  },
+  "previewNoBodyMatch": {
+    "message": "本文内の一致なし"
+  },
+  "previewMatchPosition": {
+    "message": "一致 $1 / $2"
+  },
+  "aliasHeading": {
+    "message": "辞書登録"
+  },
+  "aliasHelp": {
+    "message": "人名の読み方や、組織名・プロジェクト名の略称を登録すると、その言葉でも検索できるようになります。"
+  },
+  "aliasKindLabel": {
+    "message": "登録の種類"
+  },
+  "aliasKindAddress": {
+    "message": "人名（メールアドレス指定）"
+  },
+  "aliasKindSurface": {
+    "message": "組織名・略称（表記指定）"
+  },
+  "aliasTargetLabel": {
+    "message": "対象のメールアドレス／表記"
+  },
+  "aliasTargetPlaceholder": {
+    "message": "例：tanaka@example.com または 日本郵便"
+  },
+  "aliasTargetAddressLabel": {
+    "message": "登録先アドレス"
+  },
+  "aliasReadingLabel": {
+    "message": "登録する読み・別名"
+  },
+  "aliasReadingPlaceholder": {
+    "message": "例：つのだ、jps"
+  },
+  "aliasReadingPopoverPlaceholder": {
+    "message": "読み・別名（例：つのだ）"
+  },
+  "aliasRegister": {
+    "message": "登録"
+  },
+  "relatedRegisterAlias": {
+    "message": "この相手の読み・別名を辞書登録する"
+  },
+  "aliasSaved": {
+    "message": "登録しました。"
+  },
+  "aliasSaveFailed": {
+    "message": "登録できませんでした。入力内容を確認してください。"
+  },
+  "aliasInvalidInput": {
+    "message": "登録先と読み・別名を確認してください。"
+  },
+  "aliasDeleted": {
+    "message": "削除しました。"
+  },
+  "aliasDeleteFailed": {
+    "message": "削除できませんでした。"
+  },
+  "aliasLoadFailed": {
+    "message": "別名を取得できませんでした。"
+  },
+  "aliasDeleteLabel": {
+    "message": "$1の別名「$2」を削除"
+  },
+  "queryPrefixPerson": {
+    "message": "相手",
+    "description": "検索式に挿入する項目名（person）。"
+  },
+  "queryPrefixAttachment": {
+    "message": "添付名",
+    "description": "検索式に挿入する項目名（attachment）。"
+  },
+  "queryPrefixFile": {
+    "message": "添付本文",
+    "description": "検索式に挿入する項目名（file）。"
+  },
+  "queryPrefixReading": {
+    "message": "読み",
+    "description": "検索式に挿入する項目名（reading）。"
+  },
+  "queryPrefixExclude": {
+    "message": "除外",
+    "description": "検索式に挿入する項目名（exclude）。"
+  },
+  "queryPrefixExcludeFrom": {
+    "message": "差出人除外",
+    "description": "検索式に挿入する項目名（exclude-from）。"
+  },
+  "queryPrefixSubjectState": {
+    "message": "件名状態",
+    "description": "検索式に挿入する項目名（subject-state）。"
+  },
+  "queryPrefixOn": {
+    "message": "日付",
+    "description": "検索式に挿入する項目名（on）。"
+  },
+  "queryPrefixBefore": {
+    "message": "終了日より前",
+    "description": "検索式に挿入する項目名（before）。"
+  },
+  "keyboardGuide": {
+    "message": "キーボード操作"
+  },
+  "keyboardQuery": {
+    "message": "/ または Ctrl+K（Macでは ⌘+K）で検索欄に移動します。"
+  },
+  "keyboardResults": {
+    "message": "↑・↓ で検索結果を移動します。入力候補の表示中は候補を選び、Tab または Enter で挿入できます。"
+  },
+  "keyboardThread": {
+    "message": "→ でスレッドを展開し、← で折りたたみます。スレッド内のメールでは ← で代表のメールに戻ります。"
+  },
+  "keyboardOpen": {
+    "message": "Enter で選択中のメールを別タブで開きます。"
+  },
+  "keyboardMatch": {
+    "message": "F3 または N で本文の次の一致へ、Shift+F3 または Shift+N で前の一致へ移動します。"
+  },
+  "keyboardEscape": {
+    "message": "Esc で一時表示を閉じます。広い画面ではプレビューから結果一覧へ、結果一覧から検索欄へ戻ります。"
+  },
+  "aliasDelete": {
+    "message": "削除"
+  },
+  "syncStoppedError": {
+    "message": "メールの自動更新を停止しています。設定画面から再開できます。"
+  },
+  "syncReviewResume": {
+    "message": "設定画面で確認・再開"
+  },
+  "syncReview": {
+    "message": "設定画面で確認"
+  },
+  "syncPausedUser": {
+    "message": "メールの自動更新は一時停止中です。"
+  },
+  "indexFailureCount": {
+    "message": "一部のメール（$1通）の検索用データを作成できませんでした。"
+  },
+  "indexFailurePending": {
+    "message": "検索用データを作成できなかったメールがあります。"
+  },
+  "indexFailureManage": {
+    "message": "管理画面で確認"
+  },
+  "syncRetryScheduled": {
+    "message": "一部のメール更新に失敗しました。自動で再試行します。"
+  },
+  "syncPartialFolders": {
+    "message": "一部のフォルダー（$1件）を更新できませんでした。設定画面で確認できます。"
+  },
+  "indexStoppedError": {
+    "message": "エラーのため、メールの自動更新を停止しています。状態を確認して「再開」を押してください。"
+  },
+  "failedFolderNames": {
+    "message": "更新できなかったフォルダー：$1。"
+  },
+  "moreFailedFolders": {
+    "message": "ほか$1フォルダー"
+  },
+  "missingFolderLabel": {
+    "message": "$1（見つかりません）"
+  },
+  "clearQueryLabel": {
+    "message": "検索ワードを消去"
+  },
+  "indexCheckingNew": {
+    "message": "新しいメールを確認しています（$1通を検索できます）。"
+  },
+  "threadContextMail": {
+    "message": "スレッド内の前後メール"
+  },
+  "threadDirectMatch": {
+    "message": "直接一致"
+  },
+  "threadIndirectMatch": {
+    "message": "間接一致"
+  },
+  "threadWithContext": {
+    "message": "前後を含む$1通を表示（$2通一致）"
+  },
+  "contactHeading": {
+    "message": "お問い合わせ・不具合報告"
+  },
+  "contactHelp": {
+    "message": "うまく動作しない場合や不具合を見つけた場合は、上の「診断情報を書き出す」で保存したJSONファイル（使用環境やThunderbird・拡張機能のバージョンが自動で含まれます）を添えて、以下のメールアドレスまでご連絡ください。"
+  },
+  "contactEmail": {
+    "message": "kemukowa@gmail.com"
+  }
+}

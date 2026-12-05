@@ -1,0 +1,229 @@
+.search-query-bar {
+  position: relative;
+  z-index: 2;
+  max-height: 58vh;
+  overflow: auto;
+}
+.search-query-bar:has(#query-suggestions:not([hidden])) {
+  overflow: visible;
+}
+.romaji-option {
+  width: fit-content;
+  margin-top: 0.35rem;
+}
+.query-entry {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.query-entry #query {
+  width: 100%;
+  min-width: 0;
+}
+@media (max-width: 700px) {
+  .search-page .query-entry {
+    flex-basis: 100%;
+  }
+}
+.condition-builder > summary,
+.guide-fields > summary {
+  width: fit-content;
+  cursor: pointer;
+  font-weight: 600;
+}
+.builder-panel {
+  max-width: 65rem;
+  padding: 0.75rem 0 0.25rem;
+}
+.builder-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr));
+  gap: 0.65rem 0.9rem;
+}
+@media (min-width: 701px) {
+  .builder-panel > .builder-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.builder-grid label {
+  min-width: 0;
+  gap: 0.25rem;
+  font-size: 0.9rem;
+}
+.builder-grid input:not([type='checkbox']) {
+  width: 100%;
+  min-height: 30px;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  background: var(--background);
+  color: var(--foreground);
+  border-radius: 3px;
+}
+#build-add {
+  background: var(--accent);
+  color: var(--background);
+  font-weight: 600;
+}
+#query-suggestions button.is-active {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+#query-suggestions {
+  position: absolute;
+  inset-block-start: 100%;
+  inset-inline-start: 0;
+  z-index: 1;
+  width: max-content;
+  max-width: 100%;
+  padding: 5px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--background);
+  box-shadow: var(--shadow-popup);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-block-start: 0.35rem;
+}
+#query-suggestions button {
+  padding: 0.15rem 0.5rem;
+  background: var(--background);
+}
+#query-guide {
+  width: min(42rem, calc(100vw - 1.5rem));
+  max-height: calc(100vh - 2rem);
+  overflow: auto;
+}
+.guide-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.guide-rules {
+  padding-inline-start: 1.45rem;
+  line-height: 1.75;
+}
+#query-guide h3 {
+  font-size: 1rem;
+  margin: 1rem 0 0.45rem;
+}
+.guide-examples {
+  display: grid;
+  gap: 0.35rem;
+}
+.guide-examples button {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 0.6rem;
+  align-items: baseline;
+  text-align: start;
+}
+.guide-examples code {
+  color: var(--accent);
+}
+.guide-examples span {
+  font-size: 0.88rem;
+  color: var(--muted);
+}
+.guide-fields {
+  margin-top: 1rem;
+}
+.guide-fields table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 0.6rem;
+}
+.guide-fields :is(th, td) {
+  padding: 0.3rem 0.6rem;
+  text-align: start;
+  border-bottom: 1px solid var(--border);
+}
+.search-page .related-trigger {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--accent);
+  background: transparent;
+  border: 1px solid transparent;
+  padding: 5px;
+}
+.search-page .related-trigger::after {
+  content: ' ▾';
+}
+.search-page .related-trigger[aria-expanded='true'] {
+  background: var(--result-hover);
+  border-color: var(--border);
+}
+.search-page .related-panel {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 0.45rem;
+  width: min(20rem, calc(100vw - 12px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--background);
+  color: var(--foreground);
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  box-shadow: var(--shadow-popup);
+}
+.search-page .related-panel button {
+  width: 100%;
+  margin: 0;
+  padding: 0.3rem 0.55rem;
+  text-align: start;
+  color: var(--foreground);
+  border: 1px solid transparent;
+  background: transparent;
+  overflow-wrap: anywhere;
+}
+.search-page .related-panel button:hover {
+  background: var(--result-hover);
+}
+.search-page .result-folder {
+  max-width: 32ch;
+}
+.search-page [data-view='excerpt'] .result-folder::before {
+  content: none;
+}
+@container result-pane (max-width: 590px) {
+  .search-page .result-folder {
+    max-width: 17ch;
+  }
+}
+@media (max-width: 500px) {
+  .guide-examples button {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.15rem;
+  }
+}
+
+#idle-actions {
+  max-width: 48rem;
+  margin-block: 1rem;
+}
+#idle-actions section {
+  margin: 0 0 1.2rem;
+}
+#idle-actions h3 {
+  font-size: 0.93rem;
+  font-weight: 600;
+  margin: 0;
+}
+.search-shortcuts,
+.recent-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.4rem 0.6rem;
+}
+.search-shortcuts {
+  margin-top: 0.5rem;
+}
+.search-shortcuts button {
+  max-width: min(100%, 24rem);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

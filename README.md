@@ -1,0 +1,127 @@
+# Thunder JA Search
+
+<p align="left">
+  <img src="public/icons/icon-128.png" alt="Thunder JA Search icon" width="72" height="72" />
+</p>
+
+**Thunder JA Search** は、Thunderbird で日本語のメールを素早く正確に探すための拡張機能です。  
+日本語の 1 文字・2 文字・語の途中の部分一致、表記ゆれ・送り仮名・旧字体、かな・カナ、ローマ字（Migemo 的入力）、添付ファイル（PDF / DOCX / テキスト）の検索に対応しています。
+
+- **対応環境**: Thunderbird 140.0 以降
+- **ライセンス**: [MPL-2.0](LICENSE)
+
+---
+
+## 主な機能
+
+- **日本語に強い部分一致検索**
+  - 1 文字・2 文字や単語の途中でも取りこぼさずにヒットします。
+  - **通常検索**: 全角／半角（NFKC）、大小文字、異体字・旧字体（[異体字対応表](docs/kanji-variants.md)）、送り仮名のゆれ（「申し込み」↔「申込み」「申込」など）を吸収して検索します。
+  - **かな・カナを区別しない**: 「がらす」で「がらす」「ガラス」「ｶﾞﾗｽ」をまとめて検索します。
+  - **原文検索**: 表記や引用ヘッダーを含め、入力した文字列そのままを照合します。
+  - **ローマ字検索**: `tanaka mitu` のようなローマ字入力から「田中」「見積」などを検索できます。
+- **検索式と絞り込み**
+  - スペース区切りの AND 検索、引用符フレーズ、除外（`除外：` / `差出人除外：`）、フィールド指定、期間・日付指定に対応。
+  - フォルダー／アカウント、既読・未読、スター、添付有無、スレッド表示、並び順（新しい順／古い順／関連度順）で絞り込めます。
+  - **Alt+Shift+J**（macOS は **Option+Shift+J**）で、現在表示中のフォルダーを対象に検索タブを開きます。
+- **添付ファイル・連絡先・読み辞書**
+  - PDF（テキスト層、最大 80 ページ）・DOCX・テキストファイル（UTF-8 / UTF-16 / Shift_JIS）の本文を検索可能（設定で「件名・差出人・宛先のみ」「本文・添付ファイル名まで」「添付ファイルの中身まで」を選択可能）。
+  - 任意権限でローカルアドレス帳の表示名・別名・読みを検索対象に追加可能。ユーザー独自の読み・別名辞書も登録できます。
+- **プレビューとキーボード操作**
+  - 検索結果を選びながら本文プレビューで一致箇所を確認でき、`F3` / `Shift+F3` で次・前の一致へ移動できます。
+  - 検索欄へのフォーカス（`/`・`Ctrl+K`）、結果一覧・スレッドの矢印キー移動、`Enter` でメールを開く操作に対応しています。
+
+---
+
+## 検索式の例
+
+```text
+会議　資料
+件名：会議　日付：2026年12月1日
+相手：田中　期間：過去30日
+開始日：2026-12-01　終了日：2026-12-31
+見積　除外：広告
+添付本文：校正
+読み：こうがく
+subject:"第1回 会議" from:tanaka@example.org
+```
+
+---
+
+## プライバシー
+
+- 検索用インデックスはすべて端末内（SQLite / IndexedDB）に保存され、**メール本文や検索語を外部サーバーへ送信する処理はありません**。
+- IMAP フォルダーの本文取得時に、Thunderbird が設定済みのメールサーバーと通信する場合があります。
+- 暗号化メールの復号本文は取得しません。
+- 連絡先検索をオフにすると、保存した連絡先用データと権限をただちに削除します。
+
+---
+
+## インストール
+
+1. Releases から `thunder-ja-search-<version>.xpi` をダウンロードします（または下記手順でソースからビルドします）。
+2. Thunderbird の「アドオンとテーマ」を開き、右上の歯車メニューから **「ファイルからアドオンをインストール…」** を選んで `.xpi` ファイルを指定します。
+3. ツールバーのアイコンから開き、初回設定で検索対象のフォルダーと保存範囲を選んで確定します。
+
+---
+
+## ビルド・テスト
+
+Node.js 20.19 以上と npm が必要です。依存パッケージは `package-lock.json` で固定しています。
+
+```bash
+npm ci
+npm run verify
+```
+
+`npm run verify` は以下を順に実行します。
+
+1. `npm run format:check` — Prettier フォーマット確認
+2. `npm run lint` — ESLint チェック
+3. `npm run typecheck` — TypeScript 型検査（domain / background / ui / worker / test）
+4. `npm test` — Vitest 自動テスト
+5. `npm run package` — ビルド（`dist/`）および `.xpi` パッケージ生成（`artifacts/thunder-ja-search-<version>.xpi`）
+
+個別にビルド・パッケージ生成を行う場合は `npm run build` / `npm run package` を使用してください。
+
+---
+
+## ディレクトリ構成
+
+```text
+src/
+  background/   バックグラウンド処理・ランタイムルーター
+  diagnostics/  パフォーマンス診断記録
+  domain/       ドメインモデル・定数
+  extraction/   MIME / HTML / 添付ファイル抽出
+  protocols/    メッセージングプロトコル
+  search/       クエリ解析・正規化・照合・スニペット・スレッド
+  services/     同期調整・本文取得・連絡先・メール解決
+  storage/      ストレージ共通ファサード
+    sqlite/     SQLite (WASM) 検索インデックス実装
+    legacy-idb/ 旧 IndexedDB 互換・移行実装
+  thunderbird/  Thunderbird WebExtension API ラッパー
+  ui/           検索画面・設定画面 UI
+  workers/      検索・インデックス・SQLite Web Worker
+public/         manifest.json・HTML・CSS・アイコン・ローカライズ
+artwork/        アイコン原本（SVG・TikZ ソース）
+tools/          ビルド・辞書生成・パッケージングスクリプト
+tests/          ユニット・契約・統合テスト
+docs/           設計書・ATN 審査向け資料・異体字対応表
+```
+
+---
+
+## ドキュメント
+
+- [アーキテクチャ設計](docs/design.md)
+- [異体字対応表](docs/kanji-variants.md)
+- [配布物・SQLite WASM 確認手順（ATN 審査向け）](docs/atn-review-notes.md)
+- [v0.18.0 変更まとめ](docs/spec-0.18.0.md)
+- [サードパーティライセンス表記](THIRD-PARTY-NOTICES.txt)
+
+---
+
+## お問い合わせ・不具合報告
+
+設定画面の「データ管理」→「診断情報を書き出す」で保存した JSON（メール本文や個人情報は含まれません）を添えて、GitHub Issues または [kemukowa@gmail.com](mailto:kemukowa@gmail.com) までご連絡ください。

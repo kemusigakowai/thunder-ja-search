@@ -1,0 +1,8 @@
+export const SEARCH_PAGE_SIZE = 50;
+export const MAX_QUERY_LENGTH_UTF16 = 8192;
+export const MAX_QUERY_TERM_COUNT = 64;
+export const SEARCH_DEBOUNCE_MS = 200;
+export const POSTING_SHARD_SIZE = 4096;
+export const BODY_FETCH_CONCURRENCY = 2;
+export const MAX_BODY_REVALIDATIONS_PER_RUN = 20;
+export const SEARCH_CONTEXT_TTL_MS = 300_000;

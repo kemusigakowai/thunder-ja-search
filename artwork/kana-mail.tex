@@ -1,0 +1,73 @@
+% Default: open envelope. Define \OverlayLoupe for the overlapping loupe.
+% Define \SmallIcon to generate a 16 bp canvas with heavier strokes.
+\documentclass[tikz,border=0pt]{standalone}
+\usepackage{iftex}
+\ifpdf\else\def\pgfsysdriver{pgfsys-dvisvgm.def}\fi
+\definecolor{ink}{HTML}{22445D}
+\definecolor{paper}{HTML}{FFFAF2}
+\definecolor{ice}{HTML}{D9E8ED}
+\definecolor{seal}{HTML}{BC3E29}
+\ifdefined\SmallIcon
+  \def\factor{.125}\def\weight{7.1bp}\def\frameweight{7bp}
+  \definecolor{seal}{HTML}{AA3522}
+\else
+  \def\factor{1}\def\weight{5.4bp}\def\frameweight{5bp}
+\fi
+% The original hand-drawn kana is centered around (53,53).
+\newcommand{\drawkana}{%
+  \begin{scope}[draw=seal,line width=\weight]
+    \draw (33,38.5) .. controls (43.6667,39.1667) and (55.3333,37.8333) .. (68,34.5);
+    \draw (48.5,25.5) .. controls (44.5,42) and (42,61.5) .. (49.5,73);
+    \draw (63,44) .. controls (59,57.5) and (46,72.5) .. (35.5,73.5)
+      .. controls (25.5,74.5) and (28.5,61) .. (36.5,54.5)
+      .. controls (44,48) and (54.5,45) .. (63.5,47.5)
+      .. controls (82.5,51.5) and (82,72.5) .. (61.5,79);
+  \end{scope}}
+\newcommand{\handle}[2]{%
+  \draw[paper,line width=19bp] #1 -- #2;
+  \draw[ink,line width=13bp] #1 -- #2;}
+\begin{document}
+\begin{tikzpicture}[x=1bp,y=-1bp,line cap=round,line join=round]
+  \ifdefined\SmallIcon
+    \path[use as bounding box] (0,0) rectangle (16,16);
+  \else
+    \path[use as bounding box] (0,0) rectangle (128,128);
+  \fi
+  \begin{pgfinterruptboundingbox}
+  \begin{scope}[transform canvas={scale=\factor}]
+  \ifdefined\OverlayLoupe
+    % A closed envelope behind the loupe. Keep the fold visible on the left.
+    \draw[fill=ice,draw=paper,line width=10bp,rounded corners=6bp]
+      (8,19) rectangle (95,83);
+    \draw[fill=ice,draw=ink,line width=\frameweight,rounded corners=6bp]
+      (8,19) rectangle (95,83);
+    \draw[ink,line width=\frameweight] (12,24) -- (48,51) -- (89,25);
+    \handle{(98,92)}{(118,112)}
+    \filldraw[fill=paper,draw=paper,line width=13bp] (77,71) circle[radius=33bp];
+    \filldraw[fill=paper,draw=ink,line width=\frameweight] (77,71) circle[radius=33bp];
+    \begin{scope}[shift={(77,71)},scale=.86,shift={(-53,-53)}]
+      \drawkana
+    \end{scope}
+  \else
+    % The opened envelope itself forms the lens. Its angular outer contour
+    % survives reduction even if the kana can no longer be read.
+    \handle{(91,87)}{(117,113)}
+    \def\envelope{(12,42) -- (49,13) .. controls (53,10) and (57,10) .. (61,13)
+       -- (99,42) -- (99,91) .. controls (99,95) and (96,97) .. (92,97)
+       -- (19,97) .. controls (15,97) and (12,95) .. (12,91) -- cycle}
+    \path[fill=ice,draw=paper,line width=11bp] \envelope;
+    \path[fill=ice,draw=ink,line width=\frameweight] \envelope;
+    \filldraw[fill=paper,draw=ink,line width=\frameweight,rounded corners=3bp]
+      (24,28) rectangle (88,84);
+    \begin{scope}[shift={(56,53)},scale=.72,shift={(-53,-53)}]
+      \drawkana
+    \end{scope}
+    \path[fill=ice,draw=ink,line width=\frameweight]
+      (12,53) -- (45,78) -- (66,78) -- (99,53) -- (99,91)
+      .. controls (99,95) and (96,97) .. (92,97) -- (19,97)
+      .. controls (15,97) and (12,95) .. (12,91) -- cycle;
+  \fi
+  \end{scope}
+  \end{pgfinterruptboundingbox}
+\end{tikzpicture}
+\end{document}

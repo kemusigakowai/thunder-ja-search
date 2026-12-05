@@ -1,0 +1,126 @@
+.token-search-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  min-height: 38px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 3px 6px;
+  background: var(--background);
+}
+.token-search-bar:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.query-entry .token-search-bar #query {
+  flex: 1 1 12ch;
+  min-width: 8ch;
+  width: auto;
+  border: 0;
+  outline: 0;
+  box-shadow: none;
+  background: transparent;
+}
+#query-pills {
+  display: contents;
+}
+.query-pill,
+.preview-attachment {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--accent) 14%, var(--background));
+}
+.query-pill button {
+  min-width: 24px;
+  min-height: 26px;
+  border: 0;
+  background: transparent;
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+}
+.query-pill button:focus-visible {
+  outline: 2px solid var(--accent);
+}
+#document-preview {
+  grid-area: preview;
+  min-height: 0;
+  padding: 12px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  background: var(--background);
+  color: var(--foreground);
+  border-inline-start: 1px solid var(--border);
+}
+#document-preview header,
+.preview-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+#document-preview h2 {
+  margin: 0;
+  flex: 1;
+  font-size: 1.1rem;
+}
+#preview-meta {
+  margin: 8px 0;
+  font-size: 0.9rem;
+}
+.preview-attachment {
+  margin: 3px;
+  padding: 2px 6px;
+}
+#preview-body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin-block-start: 12px;
+}
+#preview-body .current-match {
+  color: var(--mark-current-fg);
+  background: var(--mark-current-bg);
+  outline: 1px solid currentColor;
+}
+.result-open[aria-current='true'] {
+  box-shadow: inset 3px 0 var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--background));
+}
+@media (min-width: 960px) {
+  .search-layout {
+    --docked-results-width: max(30rem, calc((100vw - var(--sidebar-width)) * 0.45));
+  }
+  .result-tools {
+    /* Keep the same toolbar rows with either preview state, including room for a scrollbar. */
+    max-inline-size: calc(var(--docked-results-width) - 36px - 1.25rem);
+  }
+  .search-layout:has(#document-preview:not([hidden])) {
+    grid-template-columns: var(--sidebar-width) var(--docked-results-width) minmax(0, 1fr);
+    grid-template-areas: 'query query query' 'sidebar results preview';
+  }
+}
+@media (max-width: 959px) {
+  #document-preview:not([hidden]) {
+    position: fixed;
+    inset: 0 0 0 auto;
+    width: min(100%, 38rem);
+    z-index: 20;
+    box-sizing: border-box;
+    box-shadow: 0 0 0 100vmax #0006;
+  }
+}
+.pill-group {
+  display: contents;
+}
+.query-pill input {
+  width: 14ch;
+  max-width: 100%;
+}
+.preview-actions {
+  position: sticky;
+  top: 0;
+  padding-block: 5px;
+  background: var(--background);
+}

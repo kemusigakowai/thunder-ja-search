@@ -1,0 +1,7 @@
+node_modules
+dist
+artifacts
+package-lock.json
+docs
+README.md
+AGENTS.md

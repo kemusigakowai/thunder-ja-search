@@ -1,0 +1,43 @@
+{
+  "manifest_version": 3,
+  "name": "Thunder JA Search",
+  "description": "日本語の部分一致と表記ゆれに対応したThunderbirdメール検索",
+  "version": "0.18.0",
+  "default_locale": "ja",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "{a6b8efce-5bed-4092-a668-78ed729f00ce}",
+      "strict_min_version": "140.0"
+    }
+  },
+  "icons": {
+    "48": "icons/icon-48.png",
+    "96": "icons/icon-96.png",
+    "128": "icons/icon-128.png"
+  },
+  "background": {
+    "scripts": ["background.js"]
+  },
+  "commands": {
+    "search-current-folder": {
+      "suggested_key": { "default": "Alt+Shift+J" },
+      "description": "表示中のフォルダーを日本語検索"
+    }
+  },
+  "action": {
+    "default_title": "Thunder JA Search",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png"
+    }
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
+  "permissions": ["accountsRead", "messagesRead", "storage", "unlimitedStorage", "alarms"],
+  "optional_permissions": ["addressBooks"],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; connect-src 'self'; worker-src 'self'"
+  }
+}

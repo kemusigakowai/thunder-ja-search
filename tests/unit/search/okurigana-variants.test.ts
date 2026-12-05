@@ -1,0 +1,134 @@
+import { expect, it } from 'vitest';
+import type { SearchField, ParsedQuery, StoredDocument } from '../../../src/domain/models';
+import { expandOkuriganaVariants, OKURIGANA_GROUPS } from '../../../src/search/okurigana-variants';
+import { prepareContentMatcher } from '../../../src/search/document-matcher';
+import { createDocumentPreview } from '../../../src/search/document-preview';
+import { createResultPresentation } from '../../../src/search/result-snippet';
+import { prepareRelevance } from '../../../src/search/relevance';
+import { termNeedles } from '../../../src/search/prepared-query';
+import { normalizeForIndex, NORMALIZATION_VERSION } from '../../../src/search/text-normalizer';
+
+function mail(value: string, field: SearchField = 'body'): StoredDocument {
+  return {
+    document: {
+      docId: 'test',
+      docNo: 1,
+      version: 1,
+      folderKey: 'f',
+      subject: field === 'subject' ? value : '',
+      fromValues: [],
+      toValues: [],
+      sizeBytes: null,
+      isRead: false,
+      isFlagged: false,
+      hasAttachments: false,
+      headerMessageId: null,
+      sentAtMs: null,
+      headerFingerprint: 'h',
+    },
+    content: {
+      generation: 1,
+      docNo: 1,
+      normalizationVersion: NORMALIZATION_VERSION,
+      extractionVersion: 2,
+      bodyState: { kind: 'ready', indexedAtMs: 0 },
+      bodyFingerprint: null,
+      values: [
+        { field, valueId: 'v', literalText: value, normalizedText: normalizeForIndex(value) },
+      ],
+    },
+  };
+}
+const query: ParsedQuery = {
+  terms: [{ field: 'body', text: '申し込み' }],
+  fromInclusiveMs: null,
+  toExclusiveMs: null,
+};
+
+it('keeps exact queries first and expands one longest approved spelling in normalized modes', () => {
+  for (const group of OKURIGANA_GROUPS) {
+    for (const spelling of group) {
+      const result = expandOkuriganaVariants(spelling, 'normalized');
+      expect(result[0]).toBe(spelling);
+      expect(new Set(result)).toEqual(new Set(group));
+      expect(result.length).toBeLessThanOrEqual(8);
+    }
+  }
+  expect(expandOkuriganaVariants('打合せ資料', 'kana')).toContain('打ち合わせ資料');
+  expect(expandOkuriganaVariants('締め切り日', 'normalized')).toContain('締切日');
+  expect(expandOkuriganaVariants('受付と申し込み', 'normalized')).toContain('受付と申込');
+  expect(expandOkuriganaVariants('受付と申し込み', 'normalized')).not.toContain('受け付けと申込');
+  for (const word of ['精算', '見直', '仕上', 'し込'])
+    expect(expandOkuriganaVariants(word, 'normalized')).toEqual([word]);
+  expect(termNeedles({ field: 'reading', text: '受付' }, 'kana')).toEqual(['受付']);
+  expect(termNeedles({ field: 'person', text: '受付@test.invalid' }, 'normalized')).toEqual([
+    '受付@test.invalid',
+  ]);
+});
+it('applies variants to inclusions, exclusions, compounds, attachment details, and original offsets', () => {
+  const row = mail('原文😀申込を受理');
+  expect(prepareContentMatcher(query, 'normalized', [])(row)).toBe(true);
+  expect(prepareContentMatcher(query, 'literal', [])(row)).toBe(false);
+  expect(
+    prepareContentMatcher(
+      { ...query, terms: [{ field: 'body', text: '申し込み', excluded: true }] },
+      'kana',
+      [],
+    )(row),
+  ).toBe(false);
+  expect(
+    prepareContentMatcher(
+      { ...query, terms: [{ field: 'body', text: 'し込' }] },
+      'normalized',
+      [],
+    )(mail('申し込み')),
+  ).toBe(true);
+  const presentation = createResultPresentation(row, query, 'normalized', '');
+  const preview = createDocumentPreview(row, query, 'normalized');
+  expect(
+    presentation.snippetHighlights.map((r) => presentation.snippet.slice(r.startUtf16, r.endUtf16)),
+  ).toEqual(['申込']);
+  expect(preview.ranges.map((r) => preview.text.slice(r.startUtf16, r.endUtf16))).toEqual(['申込']);
+  const file = createResultPresentation(
+    mail('申込書.pdf', 'attachment'),
+    { ...query, terms: [{ field: 'attachment', text: '申し込み書' }] },
+    'normalized',
+    '',
+  );
+  expect(
+    file.matchDetailHighlights[0]?.map((r) =>
+      file.matchDetails[0]?.slice(r.startUtf16, r.endUtf16),
+    ),
+  ).toEqual(['申込書']);
+  const score = prepareRelevance(query, 'normalized', []);
+  expect(score(mail('申込み'))).toBe(score(mail('申し込み')));
+  expect(score(mail('申込み・申込'))).toBeGreaterThan(score(mail('申し込み')));
+});
+it('scores an independent subject match above an ambiguous compound without changing inclusion', () => {
+  const subjectQuery = { ...query, terms: [{ field: 'subject', text: '会議' }] } as const;
+  const score = prepareRelevance(subjectQuery, 'normalized', []);
+  expect(score(mail('定例会議のお知らせ', 'subject'))).toBeGreaterThan(
+    score(mail('協議会議事録', 'subject')),
+  );
+});
+
+it('skips quoted mail header matches in the preview without shifting source offsets', () => {
+  const text = '申込担当からの返信\n申込資料です。';
+  const input = mail(text);
+  const part = input.content.values[0];
+  if (!part) throw Error('missing_fixture');
+  const headerEnd = text.indexOf('\n') + 1;
+  const row = {
+    ...input,
+    content: { ...input.content, values: [{ ...part, quoteHeaderRanges: [0, headerEnd] }] },
+  };
+  const preview = createDocumentPreview(row, query, 'normalized');
+  expect(preview.text).toBe(text);
+  expect(preview.ranges).toEqual([{ startUtf16: headerEnd, endUtf16: headerEnd + 2 }]);
+  const literal = createDocumentPreview(
+    row,
+    { ...query, terms: [{ field: 'body', text: '申込' }] },
+    'literal',
+  );
+  expect(literal.ranges).toHaveLength(2);
+});

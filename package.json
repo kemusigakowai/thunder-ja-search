@@ -1,0 +1,43 @@
+{
+  "name": "thunder-ja-search",
+  "version": "0.18.0",
+  "private": true,
+  "type": "module",
+  "license": "MPL-2.0",
+  "engines": {
+    "node": ">=20.19"
+  },
+  "scripts": {
+    "format": "prettier --write src tests tools public *.json *.mjs",
+    "format:check": "prettier --check src tests tools public *.json *.mjs",
+    "lint": "eslint src tests tools",
+    "typecheck": "tsc -p tsconfig.domain.json && tsc -p tsconfig.background.json && tsc -p tsconfig.ui.json && tsc -p tsconfig.worker.json && tsc -p tsconfig.test.json",
+    "test:unit": "vitest run tests/unit",
+    "test:contracts": "vitest run tests/contracts",
+    "test": "vitest run",
+    "build": "node tools/build.mjs",
+    "package": "npm run build && node tools/package.mjs",
+    "verify": "npm run format:check && npm run lint && npm run typecheck && npm test && npm run package"
+  },
+  "dependencies": {
+    "@sqlite.org/sqlite-wasm": "3.54.1-build1",
+    "fflate": "0.8.3",
+    "ical.js": "2.2.1",
+    "parse5": "8.0.1",
+    "pdfjs-dist": "5.4.624",
+    "saxes": "6.0.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "9.39.5",
+    "@types/node": "20.19.43",
+    "esbuild": "0.28.2",
+    "eslint": "9.39.5",
+    "fake-indexeddb": "6.2.5",
+    "happy-dom": "20.14.5",
+    "kuromoji": "0.1.2",
+    "prettier": "3.9.9",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.71.0",
+    "vitest": "4.1.11"
+  }
+}

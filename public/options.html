@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title data-i18n="optionsTitle"></title>
+    <script src="theme.js"></script>
+    <link rel="stylesheet" href="styles/tokens.css" />
+    <link rel="stylesheet" href="styles/main.css" />
+    <script src="options.js" defer></script>
+  </head>
+  <body class="setup-page">
+    <header class="page-header">
+      <a id="open-search" href="search.html" data-i18n="settingsReturnSearch"></a>
+      <h1 data-i18n="optionsTitle"></h1>
+    </header>
+    <main class="settings-layout">
+      <aside class="settings-navigation">
+        <nav role="tablist" aria-orientation="vertical" data-i18n-aria-label="optionsTitle">
+          <button
+            type="button"
+            role="tab"
+            aria-controls="panel-scope"
+            id="tab-scope"
+            aria-selected="true"
+            tabindex="0"
+            data-i18n="settingsFolderTab"
+          ></button>
+          <button
+            type="button"
+            role="tab"
+            aria-controls="panel-defaults"
+            id="tab-defaults"
+            aria-selected="false"
+            tabindex="-1"
+            data-i18n="searchSettingsHeading"
+          ></button>
+          <button
+            type="button"
+            role="tab"
+            aria-controls="panel-aliases"
+            id="tab-aliases"
+            aria-selected="false"
+            tabindex="-1"
+            data-i18n="settingsAliasTab"
+          ></button>
+          <button
+            type="button"
+            role="tab"
+            aria-controls="panel-maintenance"
+            id="tab-maintenance"
+            aria-selected="false"
+            tabindex="-1"
+            data-i18n="settingsMaintenanceTab"
+          ></button>
+        </nav>
+        <p id="app-version" class="app-version"></p>
+      </aside>
+      <section id="panel-scope" class="settings-panel" role="tabpanel" aria-labelledby="tab-scope">
+        <form id="scope-form">
+          <div class="scope-panel" role="group" aria-labelledby="scope-panel-heading">
+            <div class="scope-header">
+              <h2 id="scope-panel-heading" data-i18n="scopeHeading"></h2>
+              <strong id="scope-count" role="status"></strong>
+              <label class="checkbox-label">
+                <input type="checkbox" id="only-selected" disabled />
+                <span data-i18n="onlySelectedFolders"></span>
+              </label>
+            </div>
+            <div class="scope-toolbar">
+              <label
+                ><span class="visually-hidden" data-i18n="accountLabel"></span>
+                <select id="scope-account" disabled>
+                  <option value="" data-i18n="allAccounts"></option>
+                </select>
+              </label>
+              <label
+                ><span class="visually-hidden" data-i18n="filterFolderNames"></span>
+                <input
+                  type="search"
+                  id="folder-filter"
+                  autocomplete="off"
+                  data-i18n-placeholder="filterFolderNames"
+                  disabled
+                />
+              </label>
+              <button id="add-inbox" type="button" disabled data-i18n="selectInbox"></button>
+              <button
+                id="add-standard"
+                type="button"
+                disabled
+                data-i18n="selectCommonFolders"
+              ></button>
+            </div>
+            <div id="folder-choices" class="folder-choices"></div>
+            <div class="scope-footer">
+              <p id="level-removal" role="status" hidden></p>
+              <p id="scope-removal" role="status" hidden></p>
+              <div class="scope-footer-main">
+                <label
+                  ><span data-i18n="contentLevelLabel"></span>
+                  <select id="content-level" disabled>
+                    <option value="headers" data-i18n="levelHeaders"></option>
+                    <option value="body" selected data-i18n="levelBody"></option>
+                    <option value="files" data-i18n="levelFiles"></option>
+                  </select>
+                </label>
+                <button
+                  id="save-scope"
+                  class="start-scope"
+                  type="submit"
+                  disabled
+                  data-i18n="chooseFolder"
+                ></button>
+              </div>
+              <p class="help" data-i18n="fetchNotice"></p>
+            </div>
+          </div>
+        </form>
+      </section>
+      <section
+        id="panel-defaults"
+        class="settings-panel"
+        role="tabpanel"
+        aria-labelledby="tab-defaults"
+        hidden
+      >
+        <h2 data-i18n="defaultsHeading"></h2>
+        <label
+          ><span data-i18n="defaultMode"></span
+          ><select id="default-mode" disabled>
+            <option value="normalized" data-i18n="normalizedMode"></option>
+            <option value="kana" data-i18n="kanaMode"></option>
+            <option value="literal" data-i18n="literalMode"></option></select
+        ></label>
+        <p class="help" data-i18n="modeHelp"></p>
+        <label class="checkbox-label"
+          ><input id="default-exclude-quotes" type="checkbox" disabled /><span
+            data-i18n="defaultExcludeQuotes"
+          ></span
+        ></label>
+        <label class="checkbox-label"
+          ><input id="default-exclude-signatures" type="checkbox" disabled /><span
+            data-i18n="defaultExcludeSignatures"
+          ></span
+        ></label>
+        <label class="checkbox-label"
+          ><input id="default-use-romaji" type="checkbox" disabled /><span
+            data-i18n="defaultUseRomaji"
+          ></span
+        ></label>
+        <label class="checkbox-label"
+          ><input id="enable-contacts" type="checkbox" disabled /><span
+            data-i18n="enableContacts"
+          ></span
+        ></label>
+        <p class="help" data-i18n="contactsHelp"></p>
+        <button id="refresh-contacts" type="button" disabled data-i18n="refreshContacts"></button>
+        <label
+          ><span data-i18n="pageSizeLabel"></span>
+          <select id="page-size" disabled>
+            <option value="20" data-i18n="totalCount" data-count="20"></option>
+            <option value="50" selected data-i18n="totalCount" data-count="50"></option>
+            <option value="100" data-i18n="totalCount" data-count="100"></option>
+            <option value="200" data-i18n="totalCount" data-count="200"></option>
+          </select>
+        </label>
+        <label
+          ><span data-i18n="themeLabel"></span>
+          <select id="theme">
+            <option value="system" data-i18n="themeSystem"></option>
+            <option value="light" data-i18n="themeLight"></option>
+            <option value="dark" data-i18n="themeDark"></option>
+          </select>
+        </label>
+      </section>
+      <section
+        id="panel-aliases"
+        class="settings-panel"
+        role="tabpanel"
+        aria-labelledby="tab-aliases"
+        hidden
+      >
+        <h2 data-i18n="aliasHeading"></h2>
+        <p data-i18n="aliasHelp"></p>
+        <form id="alias-form" class="alias-form">
+          <label
+            ><span data-i18n="aliasKindLabel"></span
+            ><select name="kind">
+              <option value="address" data-i18n="aliasKindAddress"></option>
+              <option value="surface" data-i18n="aliasKindSurface"></option></select
+          ></label>
+          <label
+            ><span data-i18n="aliasTargetLabel"></span
+            ><input
+              name="target"
+              required
+              maxlength="320"
+              data-i18n-placeholder="aliasTargetPlaceholder"
+          /></label>
+          <label
+            ><span data-i18n="aliasReadingLabel"></span
+            ><input
+              name="reading"
+              required
+              maxlength="128"
+              data-i18n-placeholder="aliasReadingPlaceholder"
+          /></label>
+          <button type="submit" data-i18n="aliasRegister"></button>
+        </form>
+        <p id="alias-empty" hidden data-i18n="settingsAliasEmpty"></p>
+        <ul id="alias-list"></ul>
+        <p id="alias-status" role="status"></p>
+      </section>
+      <section
+        id="panel-maintenance"
+        class="settings-panel"
+        role="tabpanel"
+        aria-labelledby="tab-maintenance"
+        hidden
+      >
+        <section aria-labelledby="index-heading">
+          <h2 id="index-heading" tabindex="-1" data-i18n="indexHeading"></h2>
+          <p id="index-status"></p>
+          <p id="coverage-status" hidden></p>
+          <p class="help" data-i18n="indexMeaning"></p>
+          <div class="button-row">
+            <button id="pause-index" type="button" disabled data-i18n="pauseIndex"></button>
+            <button id="resume-index" type="button" disabled data-i18n="resumeIndex"></button>
+            <button id="retry-index" type="button" disabled data-i18n="retryIndex"></button>
+            <button id="rebuild-index" type="button" disabled data-i18n="rebuildIndex"></button>
+            <button id="clear-index" type="button" disabled data-i18n="clearIndex"></button>
+          </div>
+          <p class="help" data-i18n="rebuildHelp"></p>
+        </section>
+        <section aria-labelledby="diagnostics-heading">
+          <h2 id="diagnostics-heading" data-i18n="diagnosticsHeading"></h2>
+          <p id="diagnostics-version"></p>
+          <p class="help" data-i18n="diagnosticsHelp"></p>
+          <button id="diagnostics-copy" type="button" disabled data-i18n="diagnosticsCopy"></button>
+          <button
+            id="diagnostics-export"
+            type="button"
+            disabled
+            data-i18n="diagnosticsExport"
+          ></button>
+        </section>
+        <section aria-labelledby="contact-heading">
+          <h2 id="contact-heading" data-i18n="contactHeading"></h2>
+          <p class="help" data-i18n="contactHelp"></p>
+          <p class="contact-address">
+            <a href="mailto:kemukowa@gmail.com" data-i18n="contactEmail"></a>
+          </p>
+        </section>
+      </section>
+    </main>
+    <aside id="settings-toast" hidden>
+      <span id="notice" role="status" aria-live="polite"></span
+      ><button id="dismiss-notice" type="button" data-i18n="closeDialog" hidden></button>
+    </aside>
+  </body>
+</html>

@@ -1,0 +1,48 @@
+# ホワイトリスト方式：明示的に許可したもの以外はすべて無視する。
+*
+
+# 許可するルートファイル
+!/.gitignore
+!/.editorconfig
+!/.prettierignore
+!/.prettierrc.json
+!/LICENSE
+!/README.md
+!/THIRD-PARTY-NOTICES.txt
+!/eslint.config.mjs
+!/package.json
+!/package-lock.json
+!/tsconfig.*.json
+
+# 許可するディレクトリ（配下のサブディレクトリを含む）
+!/src/
+!/src/**/
+!/src/**
+!/public/
+!/public/**/
+!/public/**
+!/tests/
+!/tests/**/
+!/tests/**
+!/tools/
+!/tools/**/
+!/tools/**
+!/docs/
+!/docs/**/
+!/docs/**
+!/artwork/
+!/artwork/**/
+!/artwork/**
+
+# 許可ディレクトリ内に混入し得る一時・秘密ファイルは再除外する。
+__pycache__/
+*.pyc
+*.xpi
+.DS_Store
+Thumbs.db
+.env
+.env.*
+*.eml
+*.mbox
+*.sqlite
+*.sqlite-*

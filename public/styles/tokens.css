@@ -1,0 +1,48 @@
+/* Shared light, dark, and high-contrast tokens for both extension pages. */
+:root {
+  color-scheme: light;
+  font-family: system-ui, sans-serif;
+  font-size: 15px;
+  --background: light-dark(#ffffff, #1c1b22);
+  --foreground: light-dark(#18181b, #f4f4f5);
+  --surface: light-dark(#f4f4f5, #27262e);
+  --muted: light-dark(#626269, #b1b1bd);
+  --border: light-dark(#c4ccd8, #45434e);
+  --accent: light-dark(#005fb8, #9abfff);
+  --result-hover: light-dark(#f2f6fc, #302f3c);
+  --mark-bg: light-dark(#fef08a, #5c4813);
+  --mark-fg: light-dark(#18181b, #fff6d6);
+  --mark-current-bg: light-dark(#f59e0b, #d97706);
+  --mark-current-fg: #18181b;
+  --danger: light-dark(#94302d, #ffb2ac);
+  --shadow-popup: 0 3px 10px #0003;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --shadow-popup: 0 4px 16px #0009;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+    --shadow-popup: 0 4px 16px #0009;
+  }
+}
+
+@media (forced-colors: active) {
+  :root {
+    --background: Canvas;
+    --foreground: CanvasText;
+    --surface: Canvas;
+    --muted: CanvasText;
+    --border: ButtonBorder;
+    --accent: Highlight;
+    --result-hover: Canvas;
+    --mark-bg: Mark;
+    --mark-fg: MarkText;
+    --mark-current-bg: Highlight;
+    --mark-current-fg: HighlightText;
+    --danger: CanvasText;
+  }
+}

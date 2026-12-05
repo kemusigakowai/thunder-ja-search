@@ -1,0 +1,417 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title data-i18n="searchTitle"></title>
+    <script src="theme.js"></script>
+    <link rel="stylesheet" href="styles/tokens.css" />
+    <link rel="stylesheet" href="styles/main.css" />
+    <link rel="stylesheet" href="styles/search.css" />
+    <link rel="stylesheet" href="styles/search-tools.css" />
+    <link rel="stylesheet" href="styles/document-preview.css" />
+    <script src="search.js" defer></script>
+  </head>
+  <body class="search-page">
+    <main class="search-shell">
+      <form id="search-form" class="search-layout">
+        <div class="search-query-bar">
+          <h1 class="visually-hidden" data-i18n="searchTitle"></h1>
+          <label for="query" class="visually-hidden" data-i18n="queryLabel"></label>
+          <div class="query-row">
+            <div class="query-entry">
+              <div class="token-search-bar">
+                <div id="query-pills" role="group" data-i18n-aria-label="confirmedConditions"></div>
+                <input
+                  id="query"
+                  type="search"
+                  autocomplete="off"
+                  role="combobox"
+                  aria-autocomplete="list"
+                  aria-controls="query-suggestions"
+                  aria-expanded="false"
+                  spellcheck="false"
+                  aria-describedby="query-hint"
+                  aria-errormessage="notice"
+                  data-i18n-placeholder="queryPlaceholder"
+                />
+                <button
+                  type="button"
+                  id="clear-query"
+                  class="query-clear"
+                  hidden
+                  data-i18n-aria-label="clearQueryLabel"
+                  data-i18n-title="clearQueryLabel"
+                >
+                  ×
+                </button>
+              </div>
+              <div
+                id="query-suggestions"
+                role="listbox"
+                data-i18n-aria-label="querySuggestions"
+                hidden
+              ></div>
+            </div>
+            <button id="search-button" type="submit" disabled data-i18n="searchButton"></button>
+            <button
+              id="cancel-search"
+              type="button"
+              hidden
+              disabled
+              data-i18n="cancelSearch"
+            ></button>
+            <a class="query-settings" href="options.html" data-i18n="openOptions"></a>
+          </div>
+          <button
+            type="button"
+            class="skip-results"
+            id="first-result"
+            data-i18n="searchFirstResult"
+          ></button>
+          <span id="query-hint" class="visually-hidden" data-i18n="queryHint"></span>
+
+          <fieldset class="search-places" id="search-places">
+            <legend data-i18n="searchPlaces"></legend>
+          </fieldset>
+          <p id="places-feedback" class="help" role="status"></p>
+          <details class="condition-builder" id="condition-builder">
+            <summary data-i18n="searchAdvanced"></summary>
+            <div class="builder-panel">
+              <div class="builder-grid">
+                <label
+                  ><span data-i18n="searchFieldSubject"></span
+                  ><input data-condition="subject" type="text"
+                /></label>
+                <label
+                  ><span data-i18n="searchFieldPerson"></span
+                  ><input data-condition="person" type="text"
+                /></label>
+                <label
+                  ><span data-i18n="searchExcludedTerms"></span
+                  ><input data-condition="exclude" type="text"
+                /></label>
+                <label
+                  ><span data-i18n="searchPeriod"></span
+                  ><select data-condition="period">
+                    <option value="" data-i18n="anyCondition"></option>
+                    <option value="today" data-i18n="periodToday"></option>
+                    <option value="pastWeek" data-i18n="periodPastWeek"></option>
+                    <option value="past30Days" data-i18n="periodPast30Days"></option>
+                    <option value="thisMonth" data-i18n="periodThisMonth"></option>
+                    <option value="lastMonth" data-i18n="periodLastMonth"></option>
+                    <option value="lastYear" data-i18n="periodLastYear"></option></select
+                ></label>
+                <label
+                  ><span data-i18n="searchAfter"></span><input data-condition="after" type="date"
+                /></label>
+                <label
+                  ><span data-i18n="searchUntil"></span><input data-condition="until" type="date"
+                /></label>
+              </div>
+              <button type="button" id="build-add" data-i18n="searchApply"></button>
+              <button
+                id="open-query-guide"
+                class="text-button"
+                type="button"
+                aria-haspopup="dialog"
+                data-i18n="searchQueryGuide"
+              ></button>
+            </div>
+          </details>
+          <button id="restore-query" type="button" hidden data-i18n="searchRestore"></button>
+        </div>
+        <aside class="search-sidebar" data-i18n-aria-label="filterHeading">
+          <div class="sidebar-heading">
+            <h2 id="filter-heading" data-i18n="filterHeading"></h2>
+            <button
+              id="clear-filters"
+              class="text-button"
+              type="button"
+              data-i18n="clearFilters"
+            ></button>
+            <button
+              type="button"
+              id="toggle-filters"
+              aria-expanded="false"
+              aria-controls="sidebar-content"
+            >
+              <span class="filters-hide" data-i18n="hideFilters"></span>
+              <span class="filters-show" data-i18n="showFilters"></span>
+            </button>
+          </div>
+          <div id="sidebar-content">
+            <div class="filters">
+              <label
+                ><span data-i18n="folderLabel"></span
+                ><select id="filter-folder">
+                  <option value="" data-i18n="allFolders"></option></select
+              ></label>
+              <label
+                ><span data-i18n="readLabel"></span
+                ><select id="filter-read">
+                  <option value="" data-i18n="anyCondition"></option>
+                  <option value="false" data-i18n="unreadOnly"></option>
+                  <option value="true" data-i18n="readOnly"></option></select
+              ></label>
+              <label
+                ><span data-i18n="flaggedLabel"></span
+                ><select id="filter-flagged">
+                  <option value="" data-i18n="anyCondition"></option>
+                  <option value="true" data-i18n="flaggedOnly"></option>
+                  <option value="false" data-i18n="unflaggedOnly"></option></select
+              ></label>
+              <label
+                ><span data-i18n="attachmentLabel"></span
+                ><select id="filter-attachment">
+                  <option value="" data-i18n="anyCondition"></option>
+                  <option value="true" data-i18n="attachmentYes"></option>
+                  <option value="false" data-i18n="attachmentNo"></option></select
+              ></label>
+            </div>
+            <details class="sidebar-details" open>
+              <summary data-i18n="searchSettingsHeading"></summary>
+              <label class="mode-filter"
+                ><span data-i18n="modeLabel"></span
+                ><select id="search-mode">
+                  <option value="normalized" data-i18n="normalizedMode"></option>
+                  <option value="kana" data-i18n="kanaMode"></option>
+                  <option value="literal" data-i18n="literalMode"></option></select
+              ></label>
+              <label class="checkbox-label"
+                ><input id="exclude-quotes" type="checkbox" /><span data-i18n="excludeQuotes"></span
+              ></label>
+              <label class="checkbox-label"
+                ><input id="exclude-signatures" type="checkbox" /><span
+                  data-i18n="excludeSignatures"
+                ></span
+              ></label>
+              <label class="checkbox-label romaji-option" data-i18n-title="romajiExample">
+                <input id="use-romaji" type="checkbox" data-i18n-title="romajiExample" />
+                <span data-i18n="searchRomaji"></span>
+              </label>
+              <label class="checkbox-label" id="contacts-option" hidden
+                ><input id="use-contacts" type="checkbox" disabled />
+                <span data-i18n="useContacts"></span
+              ></label>
+            </details>
+          </div>
+        </aside>
+        <section
+          id="result-pane"
+          class="search-main"
+          data-view="excerpt"
+          aria-labelledby="result-heading"
+        >
+          <header class="results-heading">
+            <div>
+              <h2 tabindex="-1" id="result-heading" data-i18n="resultHeading"></h2>
+              <p id="result-count" aria-live="polite"></p>
+            </div>
+            <div class="result-tools">
+              <label class="thread-choice"
+                ><input id="group-threads" type="checkbox" checked /><span
+                  data-i18n="searchGroupThreads"
+                ></span
+              ></label>
+              <label class="result-sort"
+                ><span class="visually-hidden" data-i18n="searchDateOrder"></span
+                ><select id="result-sort">
+                  <option value="desc" data-i18n="searchNewest"></option>
+                  <option value="asc" data-i18n="searchOldest"></option>
+                  <option value="relevance" data-i18n="searchRelevance"></option></select
+              ></label>
+              <fieldset class="result-views">
+                <legend class="visually-hidden" data-i18n="searchResultView"></legend>
+                <label
+                  ><input
+                    class="visually-hidden"
+                    type="radio"
+                    name="result-view"
+                    value="excerpt"
+                    checked /><span data-i18n="searchViewExcerpt"></span
+                ></label>
+                <label
+                  ><input
+                    class="visually-hidden"
+                    type="radio"
+                    name="result-view"
+                    value="list" /><span data-i18n="searchViewList"></span
+                ></label>
+              </fieldset>
+              <button
+                type="button"
+                id="preview-toggle"
+                aria-controls="document-preview"
+                aria-pressed="false"
+                data-i18n="showPreview"
+              ></button>
+            </div>
+          </header>
+          <p id="folder-launch-notice" class="help" role="status" hidden></p>
+          <p id="notice" class="notice" role="status" aria-live="polite"></p>
+          <p id="sync-coverage" class="help" hidden>
+            <span id="sync-notice" role="status"></span>
+            <a id="sync-settings" href="options.html#index-settings" hidden></a>
+          </p>
+          <p id="search-coverage" class="help"></p>
+          <a
+            id="coverage-settings"
+            href="options.html#content-level"
+            target="_top"
+            hidden
+            data-i18n="searchCoverageSettings"
+          ></a>
+          <button id="retry-kana" type="button" hidden data-i18n="retryKana"></button>
+          <button id="widen-scope" type="button" hidden data-i18n="searchWidenScope"></button>
+          <a
+            id="setup-link"
+            class="setup-link"
+            href="options.html"
+            hidden
+            data-i18n="searchSetup"
+          ></a>
+          <p id="setup-help" class="help" hidden data-i18n="searchSetupHelp"></p>
+          <div id="idle-actions" hidden>
+            <section aria-labelledby="quick-heading">
+              <h3 id="quick-heading" data-i18n="searchQuick"></h3>
+              <div class="search-shortcuts">
+                <button type="button" data-quick="unread" data-i18n="unreadOnly"></button>
+                <button type="button" data-quick="flagged" data-i18n="flaggedOnly"></button>
+                <button type="button" data-quick="attachment" data-i18n="attachmentYes"></button>
+                <button type="button" data-quick="week" data-i18n="periodPastWeek"></button>
+                <button type="button" data-quick="month30" data-i18n="periodPast30Days"></button>
+              </div>
+            </section>
+            <section aria-labelledby="recent-heading" id="recent-section" hidden>
+              <div class="recent-heading">
+                <h3 id="recent-heading" data-i18n="searchRecent"></h3>
+                <button
+                  type="button"
+                  id="clear-recent"
+                  class="text-button"
+                  data-i18n="searchClearRecent"
+                ></button>
+              </div>
+              <div id="recent-searches" class="search-shortcuts"></div>
+            </section>
+          </div>
+          <div class="list-columns" role="row">
+            <span role="columnheader" data-i18n="searchFieldSubject"></span
+            ><span role="columnheader" data-i18n="searchFieldFrom"></span
+            ><span role="columnheader" id="date-column" aria-sort="descending"
+              ><button
+                id="toggle-sort"
+                type="button"
+                data-i18n-aria-label="sortDateAscAction"
+                data-i18n="sortDateDesc"
+              ></button></span
+            ><span role="columnheader" data-i18n="searchFieldFolder"></span>
+          </div>
+          <ol id="results" class="results" aria-busy="false"></ol>
+          <nav
+            class="results-footer"
+            id="pagination"
+            data-i18n-aria-label="searchPagination"
+            hidden
+          ></nav>
+        </section>
+        <section id="document-preview" role="region" aria-labelledby="preview-title" hidden>
+          <header>
+            <h2 id="preview-title" data-i18n="previewTitle"></h2>
+            <button type="button" id="preview-close" data-i18n-aria-label="previewCloseLabel">
+              ×
+            </button>
+          </header>
+          <div id="preview-meta"></div>
+          <div class="preview-actions">
+            <button type="button" id="preview-open" disabled data-i18n="previewOpenInApp"></button>
+            <button
+              type="button"
+              id="preview-prev"
+              data-i18n-title="previewPrevMatchTitle"
+              disabled
+              data-i18n="previewPrevMatch"
+            ></button>
+            <button
+              type="button"
+              id="preview-next"
+              data-i18n-title="previewNextMatchTitle"
+              disabled
+              data-i18n="previewNextMatch"
+            ></button>
+            <span id="preview-position" role="status"></span>
+          </div>
+          <div id="preview-body" tabindex="0" data-i18n="previewEmptyPrompt"></div>
+        </section>
+      </form>
+      <dialog id="query-guide" aria-labelledby="guide-title">
+        <header class="guide-header">
+          <h2 id="guide-title" data-i18n="queryGuideHeading"></h2>
+          <button id="close-query-guide" type="button" autofocus data-i18n="closeDialog"></button>
+        </header>
+        <ul class="guide-rules">
+          <li data-i18n="guideSpaces"></li>
+          <li data-i18n-code="guideRomaji"><code data-i18n="guideRomajiQuery"></code></li>
+          <li data-i18n="guideColon"></li>
+          <li data-i18n-code="guideQuotes"><code data-i18n="guideQuotedQuery"></code></li>
+        </ul>
+        <h3 data-i18n="guideExamples"></h3>
+        <div class="guide-examples">
+          <button type="button" data-example>
+            <code data-i18n="guideQueryTerms"></code><span data-i18n="guideExampleTerms"></span>
+          </button>
+          <button type="button" data-example>
+            <code data-i18n="guideQueryPerson"></code><span data-i18n="guideExamplePerson"></span>
+          </button>
+          <button type="button" data-example>
+            <code data-i18n="guideQuerySubject"></code><span data-i18n="guideExampleSubject"></span>
+          </button>
+          <button type="button" data-example>
+            <code data-i18n="guideQueryFile"></code><span data-i18n="guideExampleFile"></span>
+          </button>
+          <button type="button" data-example>
+            <code data-i18n="guideQueryReading"></code><span data-i18n="guideExampleReading"></span>
+          </button>
+        </div>
+        <details class="guide-shortcuts">
+          <summary data-i18n="keyboardGuide"></summary>
+          <ul>
+            <li data-i18n="keyboardQuery"></li>
+            <li data-i18n="keyboardResults"></li>
+            <li data-i18n="keyboardThread"></li>
+            <li data-i18n="keyboardOpen"></li>
+            <li data-i18n="keyboardMatch"></li>
+            <li data-i18n="keyboardEscape"></li>
+          </ul>
+        </details>
+        <details class="guide-fields">
+          <summary data-i18n="guideFieldList"></summary>
+          <table>
+            <thead>
+              <tr>
+                <th scope="col" data-i18n="guideJapanese"></th>
+                <th scope="col" data-i18n="guideEnglish"></th>
+              </tr>
+            </thead>
+            <tbody id="guide-fields"></tbody>
+          </table>
+          <p data-i18n="guideDateBounds"></p>
+        </details>
+      </dialog>
+      <dialog id="candidate-dialog" aria-labelledby="candidate-heading">
+        <h2 id="candidate-heading" data-i18n="candidateHeading"></h2>
+        <p data-i18n="candidateHelp"></p>
+        <ul id="candidate-list" class="candidate-list"></ul>
+        <button id="candidate-cancel" type="button" data-i18n="closeDialog"></button>
+      </dialog>
+      <aside id="index-failure-popup" hidden>
+        <span id="index-failure-text" role="alert"></span>
+        <a href="options.html#index-settings" data-i18n="indexFailureManage"></a>
+        <button id="dismiss-index-failure" type="button" data-i18n-aria-label="closeDialog">
+          ×
+        </button>
+      </aside>
+    </main>
+  </body>
+</html>
