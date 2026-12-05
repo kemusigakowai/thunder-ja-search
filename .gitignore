@@ -15,6 +15,9 @@
 !/tsconfig.*.json
 
 # 許可するディレクトリ（配下のサブディレクトリを含む）
+!/.github/
+!/.github/**/
+!/.github/**
 !/src/
 !/src/**/
 !/src/**
