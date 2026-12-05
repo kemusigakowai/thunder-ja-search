@@ -2,9 +2,8 @@
 set -euo pipefail
 
 # Thunder JA Search installer for macOS and Linux (Thunderbird 140+).
-# Downloads the latest release XPI from GitHub Releases, verifies SHA-256 when
-# available, removes any legacy thunder-ja-search@local.xpi, and installs the
-# add-on into the default Thunderbird profile's extensions directory.
+# Uses only standard POSIX/macOS tools (curl, awk, shasum/sha256sum) so it works
+# on vanilla macOS without Xcode Command Line Tools or python3.
 
 REPO="kemusigakowai/thunder-ja-search"
 ADDON_ID="{a6b8efce-5bed-4092-a668-78ed729f00ce}"
@@ -12,7 +11,7 @@ LEGACY_ADDON_ID="thunder-ja-search@local"
 VERSION="${1:-latest}"
 
 # Check if Thunderbird is running
-if pgrep -x thunderbird >/dev/null 2>&1 || pgrep -f "/Thunderbird.app/Contents/MacOS/thunderbird" >/dev/null 2>&1; then
+if pgrep -x thunderbird >/dev/null 2>&1 || pgrep -f "/Thunderbird\.app/Contents/MacOS/thunderbird" >/dev/null 2>&1; then
   echo "Thunderbird が起動中です。先に Thunderbird を完全に終了してから再実行してください。" >&2
   exit 1
 fi
@@ -41,60 +40,70 @@ if [ -z "$TB_ROOT" ] || [ ! -f "$PROFILES_INI" ]; then
   exit 1
 fi
 
-# Parse profiles.ini using python3 (available on macOS and Linux) or awk fallback
+# Parse profiles.ini using pure awk (no python3 required on vanilla macOS)
 resolve_profile() {
-  if command -v python3 >/dev/null 2>&1; then
-    python3 - "$TB_ROOT" "$PROFILES_INI" <<'PY'
-import configparser, os, sys
-
-root, ini_path = sys.argv[1], sys.argv[2]
-cp = configparser.RawConfigParser()
-cp.read(ini_path, encoding="utf-8")
-
-install_default = None
-for sec in cp.sections():
-    if sec.startswith("Install") and cp.has_option(sec, "Default"):
-        install_default = cp.get(sec, "Default").strip()
-        break
-
-profiles = []
-for sec in cp.sections():
-    if sec.startswith("Profile") and cp.has_option(sec, "Path"):
-        path = cp.get(sec, "Path").strip()
-        is_rel = cp.get(sec, "IsRelative", fallback="1").strip() == "1"
-        is_def = cp.get(sec, "Default", fallback="0").strip() == "1"
-        full = os.path.join(root, path) if is_rel else path
-        profiles.append((path, full, is_def))
-
-if install_default:
-    for rel, full, _ in profiles:
-        if rel == install_default:
-            print(full)
-            sys.exit(0)
-    candidate = os.path.join(root, install_default)
-    if os.path.isdir(candidate):
-        print(candidate)
-        sys.exit(0)
-
-for _, full, is_def in profiles:
-    if is_def:
-        print(full)
-        sys.exit(0)
-
-if profiles:
-    print(profiles[0][1])
-    sys.exit(0)
-
-sys.exit(1)
-PY
-  else
-    awk -v root="$TB_ROOT" '
-      /^\[Install/ { in_install=1; next }
-      /^\[/ { in_install=0 }
-      in_install && /^Default=/ { sub(/^Default=/, ""); print root "/" $0; found=1; exit }
-      END { if (!found) exit 1 }
-    ' "$PROFILES_INI"
-  fi
+  awk -v root="$TB_ROOT" '
+    function trim(s) {
+      sub(/^[ \t\r\n]+/, "", s)
+      sub(/[ \t\r\n]+$/, "", s)
+      return s
+    }
+    function flush_profile() {
+      if (in_prof && cur_path != "") {
+        n++
+        p_path[n] = cur_path
+        p_rel[n] = cur_rel
+        p_def[n] = cur_def
+      }
+      in_prof = 0; cur_path = ""; cur_rel = 1; cur_def = 0
+    }
+    {
+      line = trim($0)
+      if (line == "" || line ~ /^[#;]/) next
+      if (line ~ /^\[.*\]$/) {
+        flush_profile()
+        sec = substr(line, 2, length(line) - 2)
+        in_install = (sec ~ /^Install/)
+        if (sec ~ /^Profile/) in_prof = 1
+        next
+      }
+      eq = index(line, "=")
+      if (eq == 0) next
+      key = trim(substr(line, 1, eq - 1))
+      val = trim(substr(line, eq + 1))
+      if (in_install && key == "Default" && install_def == "") {
+        install_def = val
+      } else if (in_prof) {
+        if (key == "Path") cur_path = val
+        else if (key == "IsRelative") cur_rel = (val == "1" ? 1 : 0)
+        else if (key == "Default") cur_def = (val == "1" ? 1 : 0)
+      }
+    }
+    END {
+      flush_profile()
+      if (install_def != "") {
+        for (i = 1; i <= n; i++) {
+          if (p_path[i] == install_def) {
+            print (p_rel[i] ? root "/" p_path[i] : p_path[i])
+            exit 0
+          }
+        }
+        print root "/" install_def
+        exit 0
+      }
+      for (i = 1; i <= n; i++) {
+        if (p_def[i]) {
+          print (p_rel[i] ? root "/" p_path[i] : p_path[i])
+          exit 0
+        }
+      }
+      if (n > 0) {
+        print (p_rel[1] ? root "/" p_path[1] : p_path[1])
+        exit 0
+      }
+      exit 1
+    }
+  ' "$PROFILES_INI"
 }
 
 PROFILE_DIR="$(resolve_profile)"
@@ -103,49 +112,36 @@ if [ -z "$PROFILE_DIR" ] || [ ! -d "$PROFILE_DIR" ]; then
   exit 1
 fi
 
+# Resolve latest tag via HTTP redirect (avoids GitHub API rate limits and JSON parsing)
 if [ "$VERSION" = "latest" ]; then
-  API_URL="https://api.github.com/repos/$REPO/releases/latest"
+  echo "最新リリースを確認しています..."
+  FINAL_URL="$(curl -fsSLI -o /dev/null -w '%{url_effective}' "https://github.com/$REPO/releases/latest")"
+  TAG_NAME="${FINAL_URL##*/}"
+  if [ -z "$TAG_NAME" ] || [ "$TAG_NAME" = "releases" ] || [ "$TAG_NAME" = "latest" ]; then
+    echo "最新リリースのタグを取得できませんでした: $FINAL_URL" >&2
+    exit 1
+  fi
 else
   case "$VERSION" in
-    v*) TAG="$VERSION" ;;
-    *)  TAG="v$VERSION" ;;
+    v*) TAG_NAME="$VERSION" ;;
+    *)  TAG_NAME="v$VERSION" ;;
   esac
-  API_URL="https://api.github.com/repos/$REPO/releases/tags/$TAG"
 fi
+
+VER="${TAG_NAME#v}"
+XPI_NAME="thunder-ja-search-${VER}.xpi"
+XPI_URL="https://github.com/$REPO/releases/download/$TAG_NAME/$XPI_NAME"
+SHA_URL="${XPI_URL}.sha256"
 
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
-echo "最新リリース情報を取得しています ($API_URL)..."
-RELEASE_JSON="$TMP_DIR/release.json"
-curl -fsSL -H "User-Agent: thunder-ja-search-installer" "$API_URL" -o "$RELEASE_JSON"
-
-if command -v python3 >/dev/null 2>&1; then
-  read -r TAG_NAME XPI_NAME XPI_URL SHA_NAME SHA_URL < <(
-    python3 - "$RELEASE_JSON" <<'PY'
-import json, sys
-
-data = json.load(open(sys.argv[1], encoding="utf-8"))
-tag = data.get("tag_name", "")
-xpi = next((a for a in data.get("assets", []) if a["name"].startswith("thunder-ja-search-") and a["name"].endswith(".xpi")), None)
-if not xpi:
-    sys.exit(1)
-sha = next((a for a in data.get("assets", []) if a["name"] == xpi["name"] + ".sha256"), None)
-print(tag, xpi["name"], xpi["browser_download_url"], sha["name"] if sha else "-", sha["browser_download_url"] if sha else "-")
-PY
-  )
-else
-  echo "python3 が見つからないためリリース情報を解析できませんでした。" >&2
-  exit 1
-fi
-
 XPI_FILE="$TMP_DIR/$XPI_NAME"
-echo "ダウンロード中: $XPI_NAME ..."
-curl -fsSL -H "User-Agent: thunder-ja-search-installer" "$XPI_URL" -o "$XPI_FILE"
+echo "ダウンロード中: $XPI_NAME ($TAG_NAME) ..."
+curl -fsSL "$XPI_URL" -o "$XPI_FILE"
 
-if [ "$SHA_URL" != "-" ]; then
-  SHA_FILE="$TMP_DIR/$SHA_NAME"
-  curl -fsSL -H "User-Agent: thunder-ja-search-installer" "$SHA_URL" -o "$SHA_FILE"
+SHA_FILE="$TMP_DIR/${XPI_NAME}.sha256"
+if curl -fsSL "$SHA_URL" -o "$SHA_FILE" 2>/dev/null; then
   EXPECTED_HASH="$(awk '{print tolower($1)}' "$SHA_FILE")"
   if command -v shasum >/dev/null 2>&1; then
     ACTUAL_HASH="$(shasum -a 256 "$XPI_FILE" | awk '{print tolower($1)}')"
