@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
   Thunder JA Search installer for Windows (Thunderbird 140+).
 .DESCRIPTION
