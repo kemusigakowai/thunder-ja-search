@@ -59,8 +59,28 @@ subject:"第1回 会議" from:tanaka@example.org
 
 ## インストール
 
-1. Releases から `thunder-ja-search-<version>.xpi` をダウンロードします（または下記手順でソースからビルドします）。
-2. Thunderbird の「アドオンとテーマ」を開き、右上の歯車メニューから **「ファイルからアドオンをインストール…」** を選んで `.xpi` ファイルを指定します。
+### スクリプトでインストール（推奨・Thunderbird を終了して実行）
+
+最新の `.xpi` を GitHub Releases から自動取得・SHA-256 検証して、Thunderbird の既定プロファイルへ配置します（旧版 `thunder-ja-search@local` がある場合は自動で削除します）。
+
+**Windows（PowerShell）**
+
+```powershell
+irm https://raw.githubusercontent.com/kemusigakowai/thunder-ja-search/main/scripts/install.ps1 | iex
+```
+
+**macOS / Linux（ターミナル）**
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/kemusigakowai/thunder-ja-search/main/scripts/install.sh | bash
+```
+
+完了後に Thunderbird を起動し、初回に有効化確認が表示された場合は「有効にする」を押してください。
+
+### 手動インストール
+
+1. Releases から `thunder-ja-search-<version>.xpi` をダウンロードします（macOS では Finder でダブルクリックして解凍しないようご注意ください）。
+2. Thunderbird の「アドオンとテーマ」（Windows: `Ctrl+Shift+A` / macOS: `⌘+Shift+A`）を開き、右上の歯車メニューから **「ファイルからアドオンをインストール…」** を選んで `.xpi` ファイルを指定します。
 3. ツールバーのアイコンから開き、初回設定で検索対象のフォルダーと保存範囲を選んで確定します。
 
 ---

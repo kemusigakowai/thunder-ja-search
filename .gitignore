@@ -36,6 +36,9 @@
 !/artwork/
 !/artwork/**/
 !/artwork/**
+!/scripts/
+!/scripts/**/
+!/scripts/**
 
 # 許可ディレクトリ内に混入し得る一時・秘密ファイルは再除外する。
 __pycache__/
