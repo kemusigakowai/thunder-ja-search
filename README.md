@@ -63,7 +63,7 @@ subject:"第1回 会議" from:tanaka@example.org
 
 ### スクリプトでインストール（推奨・Thunderbird を終了して実行）
 
-最新の `.xpi` を [Releases](https://github.com/kemusigakowai/thunder-ja-search/releases) から自動取得・SHA-256 検証して、Thunderbird の既定プロファイルへ配置します（旧版 `thunder-ja-search@local` がある場合は自動で削除します）。
+最新の `.xpi` を [Releases](https://github.com/kemusigakowai/thunder-ja-search/releases) から自動取得・SHA-256 検証して、Thunderbird の既定プロファイルへ配置します。
 
 **Windows（PowerShell）**
 
