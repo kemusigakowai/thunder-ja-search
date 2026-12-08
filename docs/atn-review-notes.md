@@ -9,8 +9,8 @@ Node.js 20.19 以上を使用し、リポジトリ直下で以下を実行しま
 ```sh
 npm ci
 npm run package
-(cd artifacts && sha256sum -c thunder-ja-search-0.18.0.xpi.sha256)
-unzip -p artifacts/thunder-ja-search-0.18.0.xpi sqlite/sqlite3.wasm | sha256sum
+(cd artifacts && sha256sum -c thunder-ja-search-0.18.1.xpi.sha256)
+unzip -p artifacts/thunder-ja-search-0.18.1.xpi sqlite/sqlite3.wasm | sha256sum
 sha256sum node_modules/@sqlite.org/sqlite-wasm/dist/sqlite3.wasm
 ```
 
