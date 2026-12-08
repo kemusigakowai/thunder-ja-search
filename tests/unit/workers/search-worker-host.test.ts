@@ -597,6 +597,7 @@ describe('SearchWorkerHost', () => {
       expect.any(Function),
       'desc',
       expect.anything(),
+      expect.anything(),
     );
 
     const page = repliesOfType(replies, 'search.page')[0]?.payload as {

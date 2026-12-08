@@ -615,6 +615,7 @@ export class SearchWorkerHost {
       () => state.isCancelled || this.isDisposed,
       order === 'asc' ? 'asc' : 'desc',
       payload.romaji,
+      query,
     );
     try {
       for await (const batch of batches) {

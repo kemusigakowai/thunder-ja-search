@@ -37,6 +37,7 @@ export interface SearchWorkerReader {
     cancelled: () => boolean,
     order?: SortOrder,
     romaji?: boolean,
+    fullQuery?: ParsedQuery,
   ): AsyncGenerator<readonly StoredDocument[]>;
   readScope(): Promise<readonly FolderRecord[]>;
   readAliases?(): Promise<readonly CustomAlias[]>;

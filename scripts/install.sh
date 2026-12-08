@@ -134,38 +134,60 @@ XPI_URL="https://github.com/$REPO/releases/download/$TAG_NAME/$XPI_NAME"
 SHA_URL="${XPI_URL}.sha256"
 
 TMP_DIR="$(mktemp -d)"
-trap 'rm -rf "$TMP_DIR"' EXIT
+STAGED_FILE=""
+cleanup() {
+  rm -rf "$TMP_DIR"
+  if [ -n "$STAGED_FILE" ] && [ -f "$STAGED_FILE" ]; then
+    rm -f "$STAGED_FILE"
+  fi
+}
+trap cleanup EXIT
 
 XPI_FILE="$TMP_DIR/$XPI_NAME"
 echo "ダウンロード中: $XPI_NAME ($TAG_NAME) ..."
 curl -fsSL "$XPI_URL" -o "$XPI_FILE"
 
 SHA_FILE="$TMP_DIR/${XPI_NAME}.sha256"
-if curl -fsSL "$SHA_URL" -o "$SHA_FILE" 2>/dev/null; then
-  EXPECTED_HASH="$(awk '{print tolower($1)}' "$SHA_FILE")"
-  if command -v shasum >/dev/null 2>&1; then
-    ACTUAL_HASH="$(shasum -a 256 "$XPI_FILE" | awk '{print tolower($1)}')"
-  else
-    ACTUAL_HASH="$(sha256sum "$XPI_FILE" | awk '{print tolower($1)}')"
-  fi
-  if [ "$EXPECTED_HASH" != "$ACTUAL_HASH" ]; then
-    echo "SHA-256 チェックサムが一致しません: expected=$EXPECTED_HASH actual=$ACTUAL_HASH" >&2
-    exit 1
-  fi
-  echo "SHA-256 検証 OK ($ACTUAL_HASH)"
+if ! curl -fsSL "$SHA_URL" -o "$SHA_FILE"; then
+  echo "SHA-256 チェックサムファイルを取得できませんでした: $SHA_URL" >&2
+  exit 1
 fi
+
+EXPECTED_HASH="$(awk 'NR == 1 {print tolower($1)}' "$SHA_FILE")"
+if ! printf '%s\n' "$EXPECTED_HASH" | grep -Eq '^[0-9a-f]{64}$'; then
+  echo "SHA-256 チェックサムの形式が不正です: $EXPECTED_HASH" >&2
+  exit 1
+fi
+
+if command -v shasum >/dev/null 2>&1; then
+  ACTUAL_HASH="$(shasum -a 256 "$XPI_FILE" | awk '{print tolower($1)}')"
+elif command -v sha256sum >/dev/null 2>&1; then
+  ACTUAL_HASH="$(sha256sum "$XPI_FILE" | awk '{print tolower($1)}')"
+else
+  echo "SHA-256 検証ツール (shasum または sha256sum) が見つかりません。" >&2
+  exit 1
+fi
+
+if [ "$EXPECTED_HASH" != "$ACTUAL_HASH" ]; then
+  echo "SHA-256 チェックサムが一致しません: expected=$EXPECTED_HASH actual=$ACTUAL_HASH" >&2
+  exit 1
+fi
+echo "SHA-256 検証 OK ($ACTUAL_HASH)"
 
 EXT_DIR="$PROFILE_DIR/extensions"
 mkdir -p "$EXT_DIR"
+
+DEST_FILE="$EXT_DIR/$ADDON_ID.xpi"
+STAGED_FILE="$(mktemp "$EXT_DIR/.${ADDON_ID}.xpi.XXXXXX")"
+cp "$XPI_FILE" "$STAGED_FILE"
+mv -f "$STAGED_FILE" "$DEST_FILE"
+STAGED_FILE=""
 
 LEGACY_FILE="$EXT_DIR/$LEGACY_ADDON_ID.xpi"
 if [ -f "$LEGACY_FILE" ]; then
   rm -f "$LEGACY_FILE"
   echo "旧版 ($LEGACY_ADDON_ID) を削除しました。"
 fi
-
-DEST_FILE="$EXT_DIR/$ADDON_ID.xpi"
-cp "$XPI_FILE" "$DEST_FILE"
 
 echo ""
 echo "インストールが完了しました: $TAG_NAME"

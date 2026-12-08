@@ -54,6 +54,7 @@ export class SearchPageController {
   private readonly prefetch: SearchPrefetch;
   private readonly syncMonitor: SyncStatusMonitor;
   private knownRevision: number | undefined;
+  private knownGeneration: number | undefined;
   private draftChanged = false;
   private activeInput: SearchInput | null = null;
   private requestId: string | null = null;
@@ -125,6 +126,7 @@ export class SearchPageController {
     const initial = await this.runtime.request('app.initialize', {}, decodeInitialState);
     if (this.isDisposed) return;
     this.knownRevision = initial.status.revision;
+    this.knownGeneration = initial.status.generation;
     this.failurePopup.update(initial.status);
     this.syncMonitor.showSyncNotice(initial.status);
     this.contentLevel = initial.status.contentLevel;
@@ -208,7 +210,20 @@ export class SearchPageController {
         this.prefetch.discard();
         if (!this.isComposing && !this.draftChanged) this.search(false);
       };
-      this.listeners.signal.addEventListener('abort', () => updates.close(), { once: true });
+      const invalidation = new BroadcastChannel('thunder-ja-search.index-invalidation');
+      invalidation.onmessage = () => {
+        this.cancelRequest();
+        this.clearResults();
+        runUiOperation(this.refreshStatus(), (error) => this.showError(error));
+      };
+      this.listeners.signal.addEventListener(
+        'abort',
+        () => {
+          updates.close();
+          invalidation.close();
+        },
+        { once: true },
+      );
     }
     this.bindEvents();
     requireElement(this.document, 'search-button', HTMLButtonElement).disabled = false;
@@ -558,6 +573,8 @@ export class SearchPageController {
 
   private clearResults(): void {
     this.previewPane?.reset();
+    this.opener.reset();
+    this.prefetch.discard();
     this.results.replaceChildren();
     this.displayedHits = [];
     this.displayedCount = 0;
@@ -1032,6 +1049,11 @@ export class SearchPageController {
       );
       this.notice.textContent = this.idleSummary;
     }
+    const generationChanged =
+      this.knownGeneration !== undefined &&
+      status.generation !== undefined &&
+      status.generation !== this.knownGeneration;
+    if (status.generation !== undefined) this.knownGeneration = status.generation;
     const updated =
       this.resultRevision !== null &&
       status.revision !== undefined &&
@@ -1041,8 +1063,8 @@ export class SearchPageController {
     if (levelChanged) {
       this.places.setContentLevel(this.contentLevel);
     }
-    if (contactsChanged || hasFilterChanged || levelChanged) {
-      // 権限や範囲の変更では、以前の範囲で取得した本文を画面に残さない。
+    if (contactsChanged || hasFilterChanged || levelChanged || generationChanged) {
+      // 権限や範囲の変更・索引消去では、以前の範囲で取得した本文を画面に残さない。
       this.clearResults();
       if (this.draftChanged) {
         this.cancelRequest();

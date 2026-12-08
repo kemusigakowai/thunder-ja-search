@@ -16,6 +16,14 @@ function format(part: MimePart): FileFormat | undefined {
     return 'text';
   return undefined;
 }
+const PERMANENT_ATTACHMENT_ERRORS = new Set([
+  'pdf_page_limit',
+  'pdf_text_limit',
+  'pdf_no_text',
+  'word_text_limit',
+  'word_text_unavailable',
+]);
+
 export async function extractAttachmentTexts(
   mime: MimePart,
   messageId: number,
@@ -23,9 +31,11 @@ export async function extractAttachmentTexts(
 ): Promise<{
   texts: { name: string; text: string; normalizedText: string }[];
   skipped: number;
+  transientFailures: number;
 }> {
   const texts: { name: string; text: string; normalizedText: string }[] = [];
   let skipped = 0;
+  let transientFailures = 0;
   let bytesRead = 0;
   let textLength = 0;
   let attempts = 0;
@@ -65,10 +75,14 @@ export async function extractAttachmentTexts(
       }
       textLength += text.length;
       texts.push({ name: part.name || file.name, text, normalizedText });
-    } catch {
+    } catch (error) {
       if (signal?.aborted) throw new Error('body_fetch_cancelled');
-      skipped++;
+      if (error instanceof Error && PERMANENT_ATTACHMENT_ERRORS.has(error.message)) {
+        skipped++;
+      } else {
+        transientFailures++;
+      }
     }
   }
-  return { texts, skipped };
+  return { texts, skipped, transientFailures };
 }

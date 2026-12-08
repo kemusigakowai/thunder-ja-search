@@ -19,7 +19,7 @@ import type {
   IndexStrategy,
   StoredDocument,
 } from '../domain/models';
-import { withWriteTransaction, readIndexMeta } from './index-database';
+import { withWriteTransaction, readIndexMeta, requestValue } from './index-database';
 import { decodeContact } from './record-decoders';
 import { migrateV2Data } from './legacy-idb/v2-maintenance';
 import type { HeaderWrite, BodyWrite } from './legacy-idb/document-writer';
@@ -283,18 +283,30 @@ export class IndexMutationWriter {
   async clear(): Promise<void> {
     if (this.sqliteEnabled) {
       await this.direct({ type: 'clear' });
+      await withWriteTransaction(this.db, 'meta', async (tx) => {
+        tx.objectStore('meta').delete('sqliteClearPending');
+      });
       return;
     }
     await withWriteTransaction(
       this.db,
       ['documents', 'documentContents', 'jobs', 'meta', 'postings', 'folderCounts'],
       async (tx) => {
-        const meta = await readIndexMeta(tx);
+        const metaStore = tx.objectStore('meta');
+        const [meta, needsImport, incompatible, alreadyPending] = await Promise.all([
+          readIndexMeta(tx),
+          requestValue(metaStore.get('sqliteNeedsImport')),
+          requestValue(metaStore.get('sqliteIncompatible')),
+          requestValue(metaStore.get('sqliteClearPending')),
+        ]);
         if (tx.objectStoreNames.contains('sqliteDirty')) tx.objectStore('sqliteDirty').clear();
         clearReadingIndex(tx);
         for (const name of ['documents', 'documentContents', 'jobs', 'postings', 'folderCounts'])
           tx.objectStore(name).clear();
-        tx.objectStore('meta').put(
+        if (needsImport || incompatible || alreadyPending) {
+          metaStore.put(true, 'sqliteClearPending');
+        }
+        metaStore.put(
           {
             ...INITIAL_META,
             contactsRevision: meta.contactsRevision ?? 0,

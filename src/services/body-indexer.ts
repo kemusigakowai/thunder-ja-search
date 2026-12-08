@@ -139,7 +139,7 @@ export class BodyIndexer {
       const files =
         includeFiles && extracted.hasAttachments
           ? await extractAttachmentTexts(mime, apiMessageId, signal)
-          : { texts: [], skipped: 0 };
+          : { texts: [], skipped: 0, transientFailures: 0 };
       for (const [index, file] of files.texts.entries()) {
         values.push({
           field: 'file',
@@ -151,6 +151,20 @@ export class BodyIndexer {
       }
       this.diagnostics.record?.('body.normalize', performance.now() - normalizeStarted);
       throwIfAborted();
+      if (files.transientFailures > 0) {
+        return {
+          ...base,
+          threadHeaders,
+          values,
+          ...(files.skipped ? { skippedFiles: files.skipped } : {}),
+          bodyState: {
+            kind: 'failed',
+            errorCode: 'attachment_fetch_failed',
+            checkedAtMs: Date.now(),
+          },
+          bodyFingerprint: extracted.bodyFingerprint,
+        };
+      }
       return {
         ...base,
         threadHeaders,

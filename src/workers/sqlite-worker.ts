@@ -11,6 +11,7 @@ import {
   readIndexMeta,
   requestValue,
   transactionDone,
+  withWriteTransaction,
 } from '../storage/index-database';
 import {
   readSqliteState,
@@ -148,6 +149,7 @@ async function finishMigration(db: IDBDatabase, target: SqlitePrimary, epoch: nu
     target.initialize(meta, folders.map(decodeFolder), jobs.map(decodeJob), aliases ?? []);
     metaStore.put(true, 'sqlitePrimary');
     metaStore.delete('sqliteNeedsImport');
+    metaStore.delete('sqliteClearPending');
     clearReadingIndex(tx);
     for (const store of [
       'documents',
@@ -179,12 +181,21 @@ async function activate() {
     index = storage,
     target = primary,
     tx = db.transaction('meta');
-  const [marker, needsImport, pendingScope] = await Promise.all([
+  const [marker, needsImport, pendingScope, pendingClear] = await Promise.all([
     requestValue(tx.objectStore('meta').get('sqlitePrimary')),
     requestValue(tx.objectStore('meta').get('sqliteNeedsImport')),
     requestValue(tx.objectStore('meta').get('sqliteScopePending')),
+    requestValue(tx.objectStore('meta').get('sqliteClearPending')),
   ]);
-  if (marker && !needsImport) {
+  if (pendingClear) {
+    const state = await readSqliteState(db);
+    index.reset(state.epoch);
+    checkpoint();
+    await withWriteTransaction(db, 'meta', async (clearTx) => {
+      clearTx.objectStore('meta').delete('sqliteClearPending');
+    });
+  }
+  if (marker && !needsImport && !pendingClear) {
     if (!target.ready) throw Error('storage_primary_missing');
     ensureGramsVersion(index);
     if (pendingScope)
@@ -196,6 +207,7 @@ async function activate() {
     if (
       index.meta('epoch') !== state.epoch ||
       target.ready ||
+      pendingClear ||
       (needsImport && index.meta('recoveryImport') !== 1)
     ) {
       index.reset(state.epoch);

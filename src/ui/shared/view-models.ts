@@ -27,9 +27,11 @@ const PERFORMANCE_STAGES: readonly PerformanceStage[] = [
 
 export interface IndexStatus extends IndexRecoveryState {
   readonly storageBackend?: 'sqlite' | 'indexeddb';
+  readonly pendingClearBackends?: readonly ('sqlite' | 'indexeddb')[];
   readonly contentLevel?: ContentLevel;
   readonly fileCoverage?: FileCoverage;
   readonly revision?: number;
+  readonly generation?: number;
   readonly isNgramReady?: boolean;
   readonly phase?: 'idle' | 'fetching' | 'indexing' | 'ready';
   readonly indexedDocumentCount?: number;
@@ -203,11 +205,17 @@ export function decodeIndexStatus(value: unknown): IndexStatus {
     value.phase === 'fetching' || value.phase === 'indexing' || value.phase === 'ready'
       ? value.phase
       : 'idle';
+  const pendingClearBackends =
+    Array.isArray(value.pendingClearBackends) &&
+    value.pendingClearBackends.every((b) => b === 'sqlite' || b === 'indexeddb')
+      ? (value.pendingClearBackends as readonly ('sqlite' | 'indexeddb')[])
+      : undefined;
   return {
     phase,
     ...(value.storageBackend === 'sqlite' || value.storageBackend === 'indexeddb'
       ? { storageBackend: value.storageBackend }
       : {}),
+    ...(pendingClearBackends?.length ? { pendingClearBackends } : {}),
     pauseReason: value.isPaused ? (value.pauseReason ?? 'user') : null,
     nextRetryAtMs: value.nextRetryAtMs ?? null,
     consecutiveErrors: optionalCount(value.consecutiveErrors),
@@ -226,6 +234,7 @@ export function decodeIndexStatus(value: unknown): IndexStatus {
         }
       : {}),
     ...(isCount(value.revision) ? { revision: value.revision } : {}),
+    ...(isCount(value.generation) ? { generation: value.generation } : {}),
     isNgramReady: value.isNgramReady === true,
     indexedDocumentCount: optionalCount(value.indexedDocumentCount),
     indexDocumentTotal: optionalCount(value.indexDocumentTotal),

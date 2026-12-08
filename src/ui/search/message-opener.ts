@@ -6,6 +6,7 @@ import { markResultVisited } from './search-view';
 export class MessageOpener {
   readonly visited = new Set<string>();
   private readonly openingDocIds = new Set<string>();
+  private epoch = 0;
   private readonly candidateDialog: HTMLDialogElement;
   private readonly candidateList: HTMLElement;
 
@@ -30,12 +31,13 @@ export class MessageOpener {
 
   async open(docId: string, selectionToken?: string): Promise<void> {
     if (this.signal.aborted || this.openingDocIds.has(docId)) return;
+    const openEpoch = this.epoch;
     this.openingDocIds.add(docId);
     this.notice.textContent = message('messageOpening');
     const payload = selectionToken === undefined ? { docId } : { docId, selectionToken };
     try {
       const result = await this.runtime.request('message.open', payload, decodeOpenResult);
-      if (this.signal.aborted) return;
+      if (this.signal.aborted || openEpoch !== this.epoch) return;
       if (result.kind === 'opened') {
         this.visited.add(docId);
         for (const row of this.results.querySelectorAll<HTMLElement>('[data-doc-id]')) {
@@ -76,10 +78,15 @@ export class MessageOpener {
     if (!this.candidateDialog.open) this.candidateDialog.showModal();
   }
 
-  dispose(): void {
+  reset(): void {
+    this.epoch++;
     if (this.candidateDialog.open) this.candidateDialog.close();
     this.candidateList.replaceChildren();
     this.openingDocIds.clear();
+  }
+
+  dispose(): void {
+    this.reset();
     this.visited.clear();
   }
 }

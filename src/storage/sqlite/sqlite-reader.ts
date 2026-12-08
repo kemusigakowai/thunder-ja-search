@@ -222,7 +222,18 @@ export class SqliteSearchReader extends IndexedDbIndexReader {
   override async *iterateRanked(
     ...args: Parameters<SearchWorkerReader['iterateRanked']>
   ): AsyncGenerator<readonly StoredDocument[]> {
-    const [query, mode, filters, selected, contacts, meta, cancelled, sortOrder, romaji] = args;
+    const [
+      query,
+      mode,
+      filters,
+      selected,
+      contacts,
+      meta,
+      cancelled,
+      sortOrder,
+      romaji,
+      fullQuery,
+    ] = args;
     const folders = filters.folderKeys.length
       ? filters.folderKeys.filter((k) => selected.has(k))
       : [...selected];
@@ -234,7 +245,8 @@ export class SqliteSearchReader extends IndexedDbIndexReader {
       ...prepareSqliteSeed(query, mode, filters.targetFields, contacts, romaji),
       ascending: sortOrder === 'asc',
     });
-    const headerOnly = !query.terms.some(
+    const matchTerms = (fullQuery ?? query).terms;
+    const headerOnly = !matchTerms.some(
       (term) =>
         term.field !== 'reading' &&
         (termSearchesField(term, 'body', filters.targetFields) ||

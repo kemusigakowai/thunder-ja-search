@@ -82,6 +82,7 @@ export function handlePrimaryRead(
     case 'status':
       return {
         storageBackend: 'sqlite',
+        pendingClearBackends: [],
         meta: metaFor(primary, writable),
         scope: scopeFor(primary, writable),
         snapshot: { counts: countsFor(store, primary, writable), sqlite: true },

@@ -8,6 +8,7 @@ interface Selection {
   readonly docId: string;
   readonly apiId: number;
   readonly expiresAtMs: number;
+  readonly cacheable: boolean;
 }
 interface VerifiedCacheEntry {
   readonly apiId: number;
@@ -21,6 +22,7 @@ interface VerifiedCacheEntry {
 interface Candidate {
   readonly apiId: number;
   readonly label: string;
+  readonly bodyStatus?: 'matched' | 'unverified';
 }
 type OpenResult =
   | { readonly kind: 'opened' | 'missing' }
@@ -44,13 +46,7 @@ export class MessageResolver {
     displayStarted?: () => void,
   ): Promise<OpenResult> {
     const item = await this.reader.getDocument(docId);
-    if (
-      !item ||
-      !(await this.reader.readScope()).some(
-        (folder) => folder.folderKey === item.document.folderKey && folder.isSelected,
-      )
-    )
-      return { kind: 'missing' };
+    if (!item || !(await this.isInScope(item.document.folderKey))) return { kind: 'missing' };
 
     this.expireEntries();
     if (selectionToken) {
@@ -58,17 +54,26 @@ export class MessageResolver {
       if (!selected || selected.docId !== docId) return { kind: 'missing' };
       this.selections.delete(selectionToken);
       const header = await this.getHeader(selected.apiId);
-      if (!header || !(await this.matchesDocument(header, item.document)))
+      if (
+        !header ||
+        !(await this.matchesDocument(header, item.document)) ||
+        !(await this.isInScope(item.document.folderKey))
+      )
         return { kind: 'missing' };
       await this.openDisplay(header.id, displayStarted);
-      this.cacheVerified(docId, item.document, item.content.generation, header.id);
+      if (selected.cacheable)
+        this.cacheVerified(docId, item.document, item.content.generation, header.id);
       return { kind: 'opened' };
     }
 
     const cached = this.verifiedCache.get(docId);
     if (cached && this.cacheMatches(cached, item.document, item.content.generation)) {
       const header = await this.getHeader(cached.apiId);
-      if (header && (await this.matchesDocument(header, item.document))) {
+      if (
+        header &&
+        (await this.matchesDocument(header, item.document)) &&
+        (await this.isInScope(item.document.folderKey))
+      ) {
         await this.openDisplay(header.id, displayStarted);
         return { kind: 'opened' };
       }
@@ -87,16 +92,22 @@ export class MessageResolver {
       this.verifyBodies(matching, item),
     );
     if (!matching.length) return { kind: 'missing' };
-    if (matching.length === 1) {
+    if (!(await this.isInScope(item.document.folderKey))) return { kind: 'missing' };
+    if (matching.length === 1 && matching[0]?.bodyStatus !== 'unverified') {
       const first = matching[0];
       if (!first) return { kind: 'missing' };
       const current = await this.getHeader(first.apiId);
-      if (!current || !(await this.matchesDocument(current, item.document)))
+      if (
+        !current ||
+        !(await this.matchesDocument(current, item.document)) ||
+        !(await this.isInScope(item.document.folderKey))
+      )
         return { kind: 'missing' };
       await this.openDisplay(first.apiId, displayStarted);
       this.cacheVerified(docId, item.document, item.content.generation, first.apiId);
       return { kind: 'opened' };
     }
+    const currentLevel = (await this.reader.readMeta()).contentLevel;
     return {
       kind: 'ambiguous',
       candidates: matching.map((candidate) => {
@@ -105,10 +116,21 @@ export class MessageResolver {
           docId,
           apiId: candidate.apiId,
           expiresAtMs: Date.now() + CACHE_TTL_MS,
+          cacheable: candidate.bodyStatus !== 'unverified',
         });
-        return { selectionToken, label: candidate.label };
+        const label =
+          currentLevel === 'headers' && candidate.bodyStatus === 'matched'
+            ? (candidate.label.split('\u0000')[0] ?? candidate.label)
+            : candidate.label.replace('\u0000', ' ');
+        return { selectionToken, label };
       }),
     };
+  }
+
+  private async isInScope(folderKey: string): Promise<boolean> {
+    return (await this.reader.readScope()).some(
+      (folder) => folder.folderKey === folderKey && folder.isSelected,
+    );
   }
 
   private async openDisplay(apiId: number, displayStarted?: () => void): Promise<void> {
@@ -288,13 +310,18 @@ export class MessageResolver {
         undefined,
         false,
       );
-      if (
-        content.bodyState.kind !== 'ready' ||
-        content.bodyFingerprint === item.content.bodyFingerprint
-      ) {
+      if (content.bodyState.kind !== 'ready') {
+        verified.push({ ...candidate, bodyStatus: 'unverified' });
+        continue;
+      }
+      if (content.bodyFingerprint === item.content.bodyFingerprint) {
         const snippet =
           content.values.find((value) => value.field === 'body')?.literalText.slice(0, 120) ?? '';
-        verified.push({ ...candidate, label: `${candidate.label} ${snippet}` });
+        verified.push({
+          ...candidate,
+          bodyStatus: 'matched',
+          label: snippet ? `${candidate.label}\u0000${snippet}` : candidate.label,
+        });
       }
     }
     return verified;

@@ -1,6 +1,19 @@
 import { buildReadingDictionary } from './build-reading-dictionary.mjs';
 import { build } from 'esbuild';
+import { existsSync } from 'node:fs';
 import { cp, mkdir, rm, readFile } from 'node:fs/promises';
+
+function packageJsonPath(name) {
+  if (name === 'entities') {
+    const nested = 'node_modules/parse5/node_modules/entities/package.json';
+    if (existsSync(nested)) return nested;
+  }
+  if (name === 'xmlchars') {
+    const nested = 'node_modules/saxes/node_modules/xmlchars/package.json';
+    if (existsSync(nested)) return nested;
+  }
+  return `node_modules/${name}/package.json`;
+}
 
 const manifest = JSON.parse(await readFile('public/manifest.json', 'utf8'));
 const packageInfo = JSON.parse(await readFile('package.json', 'utf8'));
@@ -46,7 +59,7 @@ for (const file of ['pdf.min.mjs', 'pdf.worker.min.mjs'])
 await cp('node_modules/pdfjs-dist/cmaps', 'dist/pdf/cmaps', { recursive: true });
 const notices = new Set((await readFile('THIRD-PARTY-NOTICES.txt', 'utf8')).split('\n'));
 for (const name of [...Object.keys(packageInfo.dependencies), 'entities', 'xmlchars', 'kuromoji']) {
-  const { version } = JSON.parse(await readFile(`node_modules/${name}/package.json`, 'utf8'));
+  const { version } = JSON.parse(await readFile(packageJsonPath(name), 'utf8'));
   if (!notices.has(`${name}@${version}`))
     throw new Error(`Update THIRD-PARTY-NOTICES.txt for ${name}@${version}`);
 }

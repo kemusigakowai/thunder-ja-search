@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Thunder JA Search",
   "description": "日本語の部分一致と表記ゆれに対応したThunderbirdメール検索",
-  "version": "0.18.0",
+  "version": "0.18.1",
   "default_locale": "ja",
   "browser_specific_settings": {
     "gecko": {

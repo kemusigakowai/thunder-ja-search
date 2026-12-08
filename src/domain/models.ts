@@ -181,9 +181,11 @@ export interface IndexRecoveryState {
 }
 export interface IndexStatus extends IndexRecoveryState {
   readonly storageBackend?: 'sqlite' | 'indexeddb';
+  readonly pendingClearBackends?: readonly ('sqlite' | 'indexeddb')[];
   readonly contentLevel?: ContentLevel;
   readonly fileCoverage?: FileCoverage;
   readonly revision?: number;
+  readonly generation?: number;
   readonly isNgramReady?: boolean;
   readonly phase?: 'idle' | 'fetching' | 'indexing' | 'ready';
   readonly indexedDocumentCount?: number;

@@ -274,6 +274,7 @@ export class RuntimeRouter {
           throw new Error('scope_changed');
         if (level === undefined) await this.coordinator.replaceScope(folders);
         else await this.coordinator.replaceScope(folders, level);
+        this.broadcastInvalidation('scope');
         return status();
       }
       case 'diagnostics.read':
@@ -312,6 +313,7 @@ export class RuntimeRouter {
         await this.writer.setPaused(true);
         await messenger.alarms?.clear?.(RETRY_ALARM);
         await this.writer.clear();
+        this.broadcastInvalidation('clear');
         return status();
       case 'contacts.refresh':
         return this.contacts.refresh();
@@ -376,6 +378,17 @@ export class RuntimeRouter {
       }
       default:
         throw new Error('invalid_request');
+    }
+  }
+
+  private broadcastInvalidation(reason: 'clear' | 'scope'): void {
+    if (typeof BroadcastChannel === 'undefined') return;
+    try {
+      const channel = new BroadcastChannel('thunder-ja-search.index-invalidation');
+      channel.postMessage(reason);
+      channel.close();
+    } catch {
+      // Ignore if BroadcastChannel is unavailable in the current environment.
     }
   }
 }

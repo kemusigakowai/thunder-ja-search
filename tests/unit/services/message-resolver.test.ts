@@ -197,4 +197,61 @@ describe('MessageResolver acceleration', () => {
     expect(await new MessageResolver(reader(item)).open('doc-a')).toEqual({ kind: 'missing' });
     expect(api.messageDisplay.open).not.toHaveBeenCalled();
   });
+
+  it('does not auto-open or cache an unverified duplicate candidate when another fails fingerprint match', async () => {
+    const saved = header(40, '<dup-unverified@example.test>');
+    const duplicate = { ...saved, id: 41 };
+    const base = await stored(saved, saved.headerMessageId ?? null);
+    const item: StoredDocument = {
+      ...base,
+      content: {
+        ...base.content,
+        bodyState: { kind: 'ready', indexedAtMs: 1 },
+        bodyFingerprint: 'expected-fingerprint',
+      },
+    };
+    const api = installMessenger(saved, {
+      query: async () => ({ id: null, messages: [saved, duplicate] }),
+    });
+    api.messages.getFull = vi.fn(async (id: number) => {
+      if (id === 40) {
+        return {
+          contentType: 'text/plain',
+          body: 'mismatched body text',
+        };
+      }
+      throw new Error('temporary_fetch_failure');
+    }) as never;
+
+    const resolver = new MessageResolver(reader(item));
+    const result = await resolver.open('doc-a');
+    expect(result.kind).toBe('ambiguous');
+    if (result.kind !== 'ambiguous') throw new Error('expected_ambiguity');
+    expect(result.candidates).toHaveLength(1);
+    expect(api.messageDisplay.open).not.toHaveBeenCalled();
+
+    // Selecting the unverified candidate opens it but does not populate verifiedCache.
+    expect(await resolver.open('doc-a', result.candidates[0]?.selectionToken)).toEqual({
+      kind: 'opened',
+    });
+    expect(api.messageDisplay.open).toHaveBeenCalledTimes(1);
+    expect((await resolver.open('doc-a')).kind).toBe('ambiguous');
+  });
+
+  it('aborts opening if the folder is removed from scope before display', async () => {
+    const saved = header(42, '<scope-race@example.test>');
+    const item = await stored(saved, saved.headerMessageId ?? null);
+    const api = installMessenger(saved);
+    const mockReader = {
+      getDocument: vi.fn(async () => item),
+      readMeta: vi.fn(async () => ({ contentLevel: 'body' })),
+      readScope: vi
+        .fn()
+        .mockResolvedValueOnce([{ folderKey: 'folder-a', isSelected: true }])
+        .mockResolvedValue([{ folderKey: 'folder-a', isSelected: false }]),
+    } as never;
+
+    expect(await new MessageResolver(mockReader).open('doc-a')).toEqual({ kind: 'missing' });
+    expect(api.messageDisplay.open).not.toHaveBeenCalled();
+  });
 });

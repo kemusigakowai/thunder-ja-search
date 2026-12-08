@@ -1,6 +1,6 @@
 {
   "name": "thunder-ja-search",
-  "version": "0.18.0",
+  "version": "0.18.1",
   "private": true,
   "type": "module",
   "license": "MPL-2.0",
@@ -33,11 +33,11 @@
     "esbuild": "0.28.2",
     "eslint": "9.39.5",
     "fake-indexeddb": "6.2.5",
-    "happy-dom": "20.14.5",
+    "happy-dom": "21.0.4",
     "kuromoji": "0.1.2",
     "prettier": "3.9.9",
     "typescript": "5.9.3",
-    "typescript-eslint": "8.71.0",
-    "vitest": "4.1.11"
+    "typescript-eslint": "8.75.0",
+    "vitest": "4.1.12"
   }
 }

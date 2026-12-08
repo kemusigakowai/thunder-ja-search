@@ -276,6 +276,7 @@ export class IndexedDbIndexReader {
     cancelled: () => boolean,
     sortOrder: SortOrder = 'desc',
     romaji = false,
+    _fullQuery?: ParsedQuery,
   ): AsyncGenerator<readonly StoredDocument[]> {
     let possible: Set<number> | undefined;
     let readingSeed: RomajiTerm | undefined;
@@ -645,10 +646,11 @@ export class IndexedDbIndexReader {
 
   protected async statusInputs() {
     const meta = await this.readMeta();
-    const [scope, snapshot, jobs] = await Promise.all([
+    const [scope, snapshot, jobs, pendingSqliteClear] = await Promise.all([
       this.readScope(),
       this.countSnapshot(meta.revision),
       this.readJobs(),
+      this.hasPendingSqliteClear(),
     ]);
     return {
       meta,
@@ -656,10 +658,21 @@ export class IndexedDbIndexReader {
       snapshot,
       jobs,
       storageBackend: 'indexeddb' as NonNullable<IndexStatus['storageBackend']>,
+      pendingClearBackends: pendingSqliteClear
+        ? (['sqlite'] as readonly ('sqlite' | 'indexeddb')[])
+        : ([] as readonly ('sqlite' | 'indexeddb')[]),
     };
   }
+  private async hasPendingSqliteClear(): Promise<boolean> {
+    const tx = this.db.transaction('meta');
+    const done = transactionDone(tx);
+    const value = await requestValue(tx.objectStore('meta').get('sqliteClearPending'));
+    await done;
+    return value === true;
+  }
   async status(folderKeys: readonly string[] = [], includeFiles = false): Promise<IndexStatus> {
-    const { meta, scope, snapshot, jobs, storageBackend } = await this.statusInputs();
+    const { meta, scope, snapshot, jobs, storageBackend, pendingClearBackends } =
+      await this.statusInputs();
     const requested = new Set(folderKeys);
     const selected = new Set(
       scope
@@ -712,6 +725,8 @@ export class IndexedDbIndexReader {
         ? { fileCoverage: await this.sumFileCoverage(counts) }
         : {}),
       revision: meta.revision,
+      generation: meta.generation,
+      ...(pendingClearBackends.length ? { pendingClearBackends } : {}),
       isNgramReady,
       phase: meta.isRunning
         ? (meta.indexPhase ?? 'fetching')

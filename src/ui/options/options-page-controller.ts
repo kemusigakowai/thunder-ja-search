@@ -441,7 +441,11 @@ export class OptionsPageController {
     this.picker.update(folders, false);
     this.openSearch.classList.toggle('scope-empty', this.picker.savedKeys.length === 0);
     this.setStatus(status);
-    if (!this.isDisposed) this.showFeedback(message('indexCleared'));
+    if (!this.isDisposed) {
+      this.showFeedback(
+        message(status.pendingClearBackends?.length ? 'indexClearedPartial' : 'indexCleared'),
+      );
+    }
   }
 
   private async copyEnvironment(): Promise<void> {

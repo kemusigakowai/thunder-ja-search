@@ -129,7 +129,7 @@ export class SqliteIndex {
     this.deferredIndexes = false;
     this.countsDirty = false;
     this.countsCache = null;
-    this.hasPendingGrams = false;
+    this.hasPendingGrams = null;
   }
   reset(epoch: number) {
     this.endBulkLoad();
@@ -141,7 +141,7 @@ export class SqliteIndex {
       this.setMeta('cursor', 0);
     });
     this.countsCache = null;
-    this.hasPendingGrams = false;
+    this.hasPendingGrams = null;
   }
   apply(
     rows: readonly { id: number; row?: StoredDocument }[],
