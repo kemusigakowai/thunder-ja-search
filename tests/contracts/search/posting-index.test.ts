@@ -3,10 +3,15 @@ import { INITIAL_META } from '../../../src/domain/models';
 import { SqlitePrimary } from '../../../src/storage/sqlite/sqlite-primary';
 import {
   handlePrimaryRead,
+  handleSqliteQuery,
   type PrimaryReadRequest,
 } from '../../../src/storage/sqlite/sqlite-read-operations';
 import { SqliteIndex } from '../../../src/storage/sqlite/sqlite-index';
-import { prepareSqliteSeed, sqliteMatchExpression } from '../../../src/storage/sqlite/sqlite-grams';
+import {
+  ensureGramsVersion,
+  prepareSqliteSeed,
+  sqliteMatchExpression,
+} from '../../../src/storage/sqlite/sqlite-grams';
 import { NORMALIZATION_VERSION } from '../../../src/search/text-normalizer';
 import { KANJI_VARIANT_GROUPS } from '../../../src/search/kanji-variants';
 import 'fake-indexeddb/auto';
@@ -30,7 +35,7 @@ import { matchDocument } from '../../../src/search/document-matcher';
 import { LinearSearchEngine } from '../../../src/search/linear-search-engine';
 import { parseSearchQuery } from '../../../src/search/query-parser';
 import { normalizeText } from '../../../src/search/text-normalizer';
-import { IndexDatabase } from '../../../src/storage/index-database';
+import { IndexDatabase, requestValue } from '../../../src/storage/index-database';
 import { candidateNumbers } from '../../../src/storage/legacy-idb/posting-index';
 import { IndexMutationWriter } from '../../../src/storage/index-mutation-writer';
 import { IndexedDbIndexReader } from '../../../src/storage/legacy-idb/indexed-db-index-reader';
@@ -247,6 +252,35 @@ describe('persistent posting index', () => {
               found.push(row.document.docNo);
         }
         expect(found.sort()).toEqual(expected);
+      }
+    } finally {
+      await index.close();
+    }
+  });
+
+  it('finds v4 wave-dash posting keys and keeps the literal spelling distinct', async () => {
+    const index = await openIndex();
+    try {
+      const text = '10時〜12時';
+      const row = stored(1, { bodyTexts: [text] });
+      await index.writer.upsert({
+        ...row,
+        content: {
+          ...row.content,
+          normalizationVersion: NORMALIZATION_VERSION,
+          values: row.content.values.map((v) => ({ ...v, normalizedText: text })),
+        },
+      });
+      const postings = index.db.transaction('postings').objectStore('postings');
+      expect(await requestValue(postings.getKey([1, '時〜', 0]))).toBeDefined();
+      for (const spelling of [text, '10時~12時', '10時～12時']) {
+        const parsed = query(spelling);
+        expect(
+          (await collectCandidates(index.reader, parsed)).map((v) => v.document.docNo),
+        ).toEqual([1]);
+        expect(await collectLiteralMatches(index.reader, parsed)).toHaveLength(
+          spelling === text ? 1 : 0,
+        );
       }
     } finally {
       await index.close();
@@ -1292,6 +1326,88 @@ it('returns the same variant, compound, exclusion, contact and scoped results fr
   } finally {
     database.close();
     await index.close();
+  }
+});
+
+it('resumes a grams upgrade and keeps stale FTS rows searchable while paused', async () => {
+  const sqlite = await sqlite3InitModule();
+  const db = new sqlite.oo1.DB(':memory:');
+  try {
+    const store = new SqliteIndex(db);
+    const primary = new SqlitePrimary(store);
+    primary.initialize(
+      { ...INITIAL_META, isPaused: true },
+      [
+        {
+          accountId: 'a',
+          accountName: 'a',
+          folderKey: 'folder-a',
+          name: 'a',
+          path: 'a',
+          specialUse: [],
+          isSelected: true,
+        },
+      ],
+      [],
+      [],
+    );
+    const folder = 'folder-a';
+    const oldRow = stored(1, { bodyTexts: ['10時〜12時 䶒藤'] });
+    const hit = {
+      ...oldRow,
+      content: {
+        ...oldRow.content,
+        normalizationVersion: NORMALIZATION_VERSION,
+        values: oldRow.content.values.map((value) => ({
+          ...value,
+          normalizedText: value.literalText,
+        })),
+      },
+    };
+    const other = stored(2, { bodyTexts: ['other'] });
+    store.apply([hit, other].map((row) => ({ id: row.document.docNo, row })));
+    db.exec("INSERT OR REPLACE INTO grams(rowid,tokens) VALUES(1,'時〜 〜1 䶒藤')");
+    const selection = (text: string) => {
+      const parsed = query(text);
+      return {
+        query: parsed,
+        filters: EMPTY_FILTERS,
+        folders: [folder],
+        ascending: true,
+        ...prepareSqliteSeed(parsed, 'normalized', undefined, []),
+      };
+    };
+    expect(store.candidates(selection('10時~12時'))).toEqual([]);
+    ensureGramsVersion(store);
+    expect(store.meta('rebuildCursor')).toBe(0);
+    const select = (text: string) =>
+      handleSqliteQuery(
+        store,
+        primary,
+        {
+          op: 'select',
+          revision: INITIAL_META.revision,
+          selection: selection(text),
+        },
+        false,
+      );
+    expect(select('10時~12時')).toMatchObject({ ids: [1, 2] });
+    store.apply(
+      store.rows([1]).map((row) => ({ id: row.document.docNo, row })),
+      ['rebuildCursor', 1],
+    );
+    ensureGramsVersion(new SqliteIndex(db));
+    expect(store.meta('rebuildCursor')).toBe(1);
+    store.apply([{ id: 2, row: other }], ['rebuildCursor', -1]);
+    for (const text of ['10時~12時', '10時～12時', '斎藤'])
+      expect(select(text)).toMatchObject({ ids: [1] });
+    ensureGramsVersion(store);
+    expect(store.meta('rebuildCursor')).toBe(-1);
+    store.reset(2);
+    ensureGramsVersion(store);
+    expect(store.meta('rebuildCursor')).toBe(-1);
+  } finally {
+    db.close();
   }
 });
 

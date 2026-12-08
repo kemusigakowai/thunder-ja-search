@@ -1,3 +1,4 @@
+import { MAX_VARIANT_EXPANSIONS } from '../../domain/limits';
 import { prepareQuery } from '../../search/prepared-query';
 import { prepareRomajiTerm } from '../../search/romaji';
 import type {
@@ -8,8 +9,26 @@ import type {
   StoredDocument,
 } from '../../domain/models';
 import { getSearchValues } from '../../search/document-matcher';
-import { foldAdditionalKanji } from '../../search/kanji-variants';
-import { foldKana, normalizeText, NORMALIZATION_VERSION } from '../../search/text-normalizer';
+import type { SqliteIndex } from './sqlite-index';
+import {
+  foldKana,
+  foldStoredVariants,
+  normalizeText,
+  NORMALIZATION_VERSION,
+} from '../../search/text-normalizer';
+
+// FTS に保存するトークン（追加異体字・波ダッシュ等）の規則が変わったら世代を上げる。
+const SQLITE_GRAMS_VERSION = 1;
+
+export function ensureGramsVersion(index: SqliteIndex): void {
+  if (index.meta('gramsVersion') === SQLITE_GRAMS_VERSION) return;
+  // 途中で終了しても、次の起動は同じ世代のカーソルから再開する。
+  index.database.savepoint(() => {
+    if (index.database.selectValue('SELECT 1 FROM documents LIMIT 1'))
+      index.setMeta('rebuildCursor', 0);
+    index.setMeta('gramsVersion', SQLITE_GRAMS_VERSION);
+  });
+}
 
 // FTS5's ascii tokenizer treats every non-ASCII scalar as a token character.
 // Map ASCII separators into the private-use area, which lets even whitespace and
@@ -152,7 +171,7 @@ export function sqliteMatchExpression(
   };
   const operands = terms.map(quote);
   for (const group of groups) {
-    if (!Array.isArray(group) || !group.length || group.length > 8)
+    if (!Array.isArray(group) || !group.length || group.length > MAX_VARIANT_EXPANSIONS)
       throw new Error('invalid_search_tokens');
     const options = group.map((tokens) => {
       if (!Array.isArray(tokens) || !tokens.length || tokens.length > maxMatchTokens - count)
@@ -170,7 +189,7 @@ export function indexTokens(row: StoredDocument): string {
   for (const value of getSearchValues(row)) {
     const folded =
       row.content.normalizationVersion === NORMALIZATION_VERSION
-        ? foldKana(foldAdditionalKanji(value.normalizedText))
+        ? foldKana(foldStoredVariants(value.normalizedText))
         : normalizeText(value.literalText, 'kana');
     if (!texts.has(folded)) {
       texts.add(folded);

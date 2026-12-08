@@ -358,6 +358,7 @@ export class SqliteIndex {
     if (!folders.length) return [];
     const predicates: string[] = [],
       bind: SqlValue[] = [];
+    // 全選択時も、対象から外れた直後で削除待ちのフォルダーがDBに残り得る。
     if (folders.length === 1) {
       predicates.push('folder_key=?');
       bind.push(folders[0] ?? '');
@@ -386,6 +387,7 @@ export class SqliteIndex {
         bind.push(value);
       }
     }
+    // 日時不明は両方向とも末尾に置く。日時が判明している同時刻のメールは、新しい順と逆の順序にする。
     const order = ascending
       ? 'sent_at_ms IS NULL, sent_at_ms ASC, CASE WHEN sent_at_ms IS NULL THEN doc_no ELSE -doc_no END ASC'
       : 'sent_at_ms DESC,doc_no ASC';
@@ -396,6 +398,7 @@ export class SqliteIndex {
       ? 'SELECT rowid FROM grams WHERE grams MATCH ? UNION ALL SELECT doc_no FROM pending_grams'
       : 'SELECT rowid FROM grams WHERE grams MATCH ?';
     const match = sqliteMatchExpression(terms, selection.termGroups);
+    // スターが少なければ先に絞る方が安い。1025件目があれば通常のFTS経路を使う。
     if (filters.isFlagged === true && match) {
       const flagged = this.database
         .selectValues(base + where(predicates) + ' ORDER BY ' + order + ' LIMIT 1025', bind)
@@ -413,6 +416,7 @@ export class SqliteIndex {
       bind.push(match);
     }
     const sql = base + where(predicates) + ' ORDER BY ' + order;
+    // sqlite-wasm はプレースホルダーがない文に空配列をバインドすると例外を投げる。
     return (
       bind.length ? this.database.selectValues(sql, bind) : this.database.selectValues(sql)
     ).map(Number);

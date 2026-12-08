@@ -16,6 +16,42 @@ function joinSpans(text: string, spans: readonly { start: number; end: number }[
 }
 
 describe('body-regions fast paths and filtering', () => {
+  it('returns no regions or eligible spans for an empty body', () => {
+    const value = bodyValue('');
+    expect(bodyRegions(value)).toEqual([]);
+    expect(eligibleBody(value, '検索', 'normalized', {})).toEqual([]);
+  });
+
+  it.each([
+    ['a'.repeat(22) + '1', true],
+    ['a'.repeat(23) + '1', false],
+    ['a'.repeat(24), true],
+  ] as const)('filters URL path token %s according to length and content', (token, searchable) => {
+    const url = 'https://example.invalid/' + token;
+    const value = bodyValue(url);
+    const textFor = (term: string) => joinSpans(url, eligibleBody(value, term, 'normalized', {}));
+    expect(textFor(token).includes(token)).toBe(searchable);
+    expect(textFor(url)).toBe(url);
+  });
+
+  it('keeps both sides of a stored quote header when quote exclusion is off', () => {
+    const before = '本文です。\n';
+    const header = '転送元の見出し\n';
+    const after = '転送本文です。';
+    const value = {
+      ...bodyValue(before + header + after),
+      quoteHeaderRanges: [before.length, before.length + header.length],
+    };
+    for (const mode of ['normalized', 'kana'] as const) {
+      expect(
+        eligibleBody(value, '見出し', mode, { excludeQuotes: false, excludeSignatures: false }),
+      ).toEqual([
+        { start: 0, end: before.length },
+        { start: before.length + header.length, end: value.literalText.length },
+      ]);
+    }
+  });
+
   it('returns a single full-text span when no exclusions, headers, or URLs are present', () => {
     const value = bodyValue('明日の会議は10時からです。\nよろしくお願いします。');
     const spans = eligibleBody(value, '会議', 'normalized', {});

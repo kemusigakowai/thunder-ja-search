@@ -1,3 +1,4 @@
+import { sqliteMatchExpression } from './sqlite-grams';
 import { limitStoredContent } from '../content-level';
 import { contentPayload, decodeRow } from './sqlite-payload';
 import type { SqliteRequest } from './sqlite-client';
@@ -215,9 +216,14 @@ export function handleSqliteQuery(
   const allSelected = scopeFor(primary, false).map((f) => f.folderKey);
   const requested = new Set(selection.folders);
   const folders = allSelected.filter((key) => requested.has(key));
+  // 再構築の一時停止中にも旧 FTS が一致文書を落とさないよう、範囲内の候補を本文で照合する。
+  const rebuilding = store.meta('rebuildCursor') >= 0;
+  if (rebuilding) sqliteMatchExpression(selection.terms, selection.termGroups);
   return {
     epoch: snapshot.generation,
     seq: snapshot.revision,
-    ids: store.candidates({ ...selection, folders }),
+    ids: store.candidates(
+      rebuilding ? { ...selection, folders, terms: [], termGroups: [] } : { ...selection, folders },
+    ),
   };
 }

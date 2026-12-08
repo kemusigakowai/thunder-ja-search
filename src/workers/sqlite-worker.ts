@@ -1,6 +1,7 @@
 import { fatalIndexError } from '../domain/index-recovery';
 import sqlite3InitModule from '@sqlite.org/sqlite-wasm';
 import { SqliteIndex } from '../storage/sqlite/sqlite-index';
+import { ensureGramsVersion } from '../storage/sqlite/sqlite-grams';
 import { prepareFallbackScope } from '../storage/legacy-idb/idb-recovery';
 import { SqlitePrimary } from '../storage/sqlite/sqlite-primary';
 import { handlePrimaryRead, handleSqliteQuery } from '../storage/sqlite/sqlite-read-operations';
@@ -185,6 +186,7 @@ async function activate() {
   ]);
   if (marker && !needsImport) {
     if (!target.ready) throw Error('storage_primary_missing');
+    ensureGramsVersion(index);
     if (pendingScope)
       await rememberSettings({ type: 'scope', folders: target.readScope() }, target, db);
   } else {
@@ -199,6 +201,7 @@ async function activate() {
       index.reset(state.epoch);
       if (needsImport) index.setMeta('recoveryImport', 1);
     }
+    ensureGramsVersion(index);
     index.beginBulkLoad();
     try {
       for (;;) {
@@ -206,6 +209,7 @@ async function activate() {
         if (index.meta('epoch') !== state.epoch) {
           index.endBulkLoad();
           index.reset(state.epoch);
+          ensureGramsVersion(index);
           index.beginBulkLoad();
         }
         const cursor = index.meta('cursor');
@@ -308,6 +312,7 @@ async function handle(request: SqliteRequest, writable: boolean) {
     if (command.type === 'scope')
       await prepareFallbackScope(connection, command.folders, command.level);
     const result = primary.mutate(command);
+    if (command.type === 'clear') ensureGramsVersion(storage);
     if (command.type === 'headers' || command.type === 'bodies') schedulePending();
     if (
       command.type === 'clear' ||

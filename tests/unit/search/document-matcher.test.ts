@@ -5,7 +5,12 @@ import {
   type ParsedQuery,
   type StoredDocument,
 } from '../../../src/domain/models';
-import { matchDocument } from '../../../src/search/document-matcher';
+import { NORMALIZATION_VERSION } from '../../../src/search/text-normalizer';
+import {
+  matchDocument,
+  prepareContentMatcher,
+  RankedDocumentValues,
+} from '../../../src/search/document-matcher';
 import { prepareRelevance } from '../../../src/search/relevance';
 import { createDocumentPreview } from '../../../src/search/document-preview';
 import { LinearSearchEngine } from '../../../src/search/linear-search-engine';
@@ -59,6 +64,22 @@ function parsed(text: string): ParsedQuery {
 }
 
 describe('matchDocument and search engines', () => {
+  it('reads wave dashes from a stored v4 body with and without the relevance cache', () => {
+    const row = storedDocument({}, ['10時〜12時']);
+    const stored = {
+      ...row,
+      content: { ...row.content, normalizationVersion: NORMALIZATION_VERSION },
+    };
+    for (const text of ['10時~12時', '10時～12時']) {
+      const query = parsed(text);
+      for (const mode of ['normalized', 'kana', 'literal'] as const)
+        for (const ranked of [undefined, new RankedDocumentValues(mode)])
+          expect(prepareContentMatcher(query, mode, [], ['body'], false, [], ranked)(stored)).toBe(
+            mode !== 'literal',
+          );
+    }
+  });
+
   it('matches all supported kanji variants in legacy body caches with both engines', () => {
     const names = ['斎藤', '齋藤', '斉藤', '齊藤'];
     const documents = names.map((name, index) =>

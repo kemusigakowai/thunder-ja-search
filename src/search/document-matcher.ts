@@ -6,13 +6,14 @@ import {
 } from './custom-alias';
 import { matchesRomajiHeader, prepareRomajiTerm } from './romaji';
 import { headerReadings } from './readings';
-import { ADDITIONAL_GROUPS, foldAdditionalKanji } from './kanji-variants';
+import { ADDITIONAL_GROUPS } from './kanji-variants';
 import { eligibleBody, isUrlTerm, type BodyFilters } from './body-regions';
 import { includesNeedle, prepareQuery, termNeedles } from './prepared-query.js';
 import {
   NORMALIZATION_VERSION,
   normalizeForIndex,
   foldKana,
+  foldStoredVariants,
   normalizeText,
 } from './text-normalizer.js';
 import type {
@@ -88,7 +89,7 @@ export class RankedDocumentValues {
     if (cached !== undefined) return cached;
     const normalized =
       this.current?.content.normalizationVersion === NORMALIZATION_VERSION
-        ? foldAdditionalKanji(value.normalizedText)
+        ? foldStoredVariants(value.normalizedText)
         : normalizeText(value.literalText);
     const result = this.mode === 'kana' ? foldKana(normalized) : normalized;
     this.normalized.set(value, result);
@@ -232,10 +233,12 @@ export function prepareContentMatcher(
     return term.excluded ? 1 : 2;
   };
   terms.sort((a, b) => priority(a) - priority(b));
-  const foldNewKanji =
+  const foldVariants =
     mode !== 'literal' &&
     terms.some((term) =>
-      term.needles.some((n) => ADDITIONAL_GROUPS.some((group) => n.includes(group.charAt(0)))),
+      term.needles.some(
+        (n) => n.includes('~') || ADDITIONAL_GROUPS.some((group) => n.includes(group.charAt(0))),
+      ),
     );
   const foldScripts =
     mode === 'kana' && terms.some((term) => term.needles.some((n) => /[ぁ-ゖゝゞ]/u.test(n)));
@@ -251,7 +254,7 @@ export function prepareContentMatcher(
     ] as const;
     const fold = (normalized: string): string => {
       const text = foldScripts ? foldKana(normalized) : normalized;
-      return foldNewKanji ? foldAdditionalKanji(text) : text;
+      return foldVariants ? foldStoredVariants(text) : text;
     };
     const strings = (v: IndexedFieldValue, term: string): readonly string[] => {
       const cache = caches[isUrlTerm(term) ? 1 : 0];

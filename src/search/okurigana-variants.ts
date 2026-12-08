@@ -1,4 +1,6 @@
+import { MAX_VARIANT_EXPANSIONS } from '../domain/limits';
 import type { SearchMode } from '../domain/models';
+import { foldKana } from './text-normalizer';
 
 export const OKURIGANA_GROUPS: readonly (readonly string[])[] = [
   ['申し込み', '申込み', '申込'],
@@ -70,30 +72,86 @@ export const OKURIGANA_GROUPS: readonly (readonly string[])[] = [
   ['下取り', '下取'],
   ['取り決め', '取決め'],
   ['申し合わせ', '申合せ', '申合わせ'],
+  // 前段の NFKC が ㈱・㈲ を (株)・(有) にするため、括弧付きの表記だけを登録する。
+  // (同) は「同上」の略にもなるため合同会社へは展開しない。
+  ['株式会社', '(株)'],
+  ['有限会社', '(有)'],
+  ['一般社団法人', '(一社)'],
+  ['公益社団法人', '(公社)'],
+  ['一般財団法人', '(一財)'],
+  ['公益財団法人', '(公財)'],
 ];
 
-// These spellings contain only the kanji and hiragana shared by normalized
-// and kana modes. The caller supplies an already-normalized query.
-const exact = new Map<string, readonly string[]>();
-const byInitial = new Map<string, string[]>();
-for (const group of OKURIGANA_GROUPS) {
-  for (const spelling of group) {
-    exact.set(spelling, group);
-    const initial = spelling.charAt(0);
-    const bucket = byInitial.get(initial) ?? [];
-    bucket.push(spelling);
-    byInitial.set(initial, bucket);
-  }
+/** カタカナ語尾の長音（ー）ゆれ・定番外来語ゆれ（normalized / kana 両モード対応）。 */
+export const KATAKANA_VARIANT_GROUPS: readonly (readonly string[])[] = [
+  ['サーバー', 'サーバ'],
+  ['ユーザー', 'ユーザ'],
+  ['フォルダー', 'フォルダ'],
+  ['コンピューター', 'コンピュータ'],
+  ['プリンター', 'プリンタ'],
+  ['ブラウザー', 'ブラウザ'],
+  ['マネージャー', 'マネージャ'],
+  ['カレンダー', 'カレンダ'],
+  ['センター', 'センタ'],
+  ['メーカー', 'メーカ'],
+  ['メンバー', 'メンバ'],
+  ['モニター', 'モニタ'],
+  ['パラメーター', 'パラメータ'],
+  ['フィルター', 'フィルタ'],
+  ['ヘッダー', 'ヘッダ'],
+  ['ドライバー', 'ドライバ'],
+  ['ベンダー', 'ベンダ'],
+  ['リーダー', 'リーダ'],
+  ['レイヤー', 'レイヤ'],
+  ['ライター', 'ライタ'],
+  ['カウンター', 'カウンタ'],
+  ['ルーター', 'ルータ'],
+  ['アダプター', 'アダプタ'],
+  ['バッテリー', 'バッテリ'],
+  ['メモリー', 'メモリ'],
+  ['カテゴリー', 'カテゴリ'],
+  ['セキュリティー', 'セキュリティ'],
+  ['ディレクトリー', 'ディレクトリ'],
+  ['ライブラリー', 'ライブラリ'],
+  ['アクセサリー', 'アクセサリ'],
+  ['ウイルス', 'ウィルス'],
+  ['バイオリン', 'ヴァイオリン'],
+];
+
+interface VariantLookup {
+  readonly exact: Map<string, readonly string[]>;
+  readonly byInitial: Map<string, string[]>;
 }
+
+function buildLookup(groups: readonly (readonly string[])[]): VariantLookup {
+  const exact = new Map<string, readonly string[]>();
+  const byInitial = new Map<string, string[]>();
+  for (const group of groups) {
+    for (const spelling of group) {
+      exact.set(spelling, group);
+      const initial = spelling.charAt(0);
+      const bucket = byInitial.get(initial) ?? [];
+      bucket.push(spelling);
+      byInitial.set(initial, bucket);
+    }
+  }
+  return { exact, byInitial };
+}
+
+const normalizedLookup = buildLookup([...OKURIGANA_GROUPS, ...KATAKANA_VARIANT_GROUPS]);
+const kanaLookup = buildLookup([
+  ...OKURIGANA_GROUPS,
+  ...KATAKANA_VARIANT_GROUPS.map((group) => group.map((spelling) => foldKana(spelling))),
+]);
 
 export function expandOkuriganaVariants(needle: string, mode: SearchMode): readonly string[] {
   if (mode === 'literal') return [needle];
+  const { exact, byInitial } = mode === 'kana' ? kanaLookup : normalizedLookup;
   let group = exact.get(needle);
   let start = 0;
   let width = needle.length;
   if (!group) {
-    // Expand one constituent only. Prefer the longest registered spelling;
-    // if several match, retain the first occurrence at that length.
+    // 複合語の候補が直積で増えないよう、最長一致の最初の1箇所だけを展開する。
     width = 0;
     for (let i = 0; i < needle.length; i++) {
       const bucket = byInitial.get(needle.charAt(i));
@@ -108,12 +166,13 @@ export function expandOkuriganaVariants(needle: string, mode: SearchMode): reado
     }
   }
   if (!group) return [needle];
-  const prefix = needle.slice(0, start),
-    suffix = needle.slice(start + width);
+  const prefix = needle.slice(0, start);
+  const suffix = needle.slice(start + width);
+  // prepareQuery は先頭を入力表記の代表値（PreparedTerm.needle）として使う。
   const result = new Set([needle]);
   for (const spelling of group) {
     result.add(prefix + spelling + suffix);
-    if (result.size === 8) break;
+    if (result.size === MAX_VARIANT_EXPANSIONS) break;
   }
   return [...result];
 }

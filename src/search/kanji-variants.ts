@@ -1,4 +1,4 @@
-/** 通常検索で統一する明示的な対応表。各組の先頭を検索上の代表文字とする。 */
+// normalizeForIndex が保存値に畳み込む初期セット。先頭文字を変えると既存のキーとずれる。
 const BASE_GROUPS: readonly string[] = [
   '斎齋斉齊',
   '高髙',
@@ -24,7 +24,8 @@ const BASE_GROUPS: readonly string[] = [
   '黒黑',
   '塩鹽',
 ];
-// Version 3 postings retain the first set. Expand lookups for the additional forms.
+// IndexedDB v3 の既存 postings には追加字体が残るため、lookupPostingKeys で検索語を展開する。
+// 最終照合と SQLite FTS は foldAdditionalKanji で同じ代表文字に揃える。
 export const ADDITIONAL_GROUPS = [
   '斎䶒齐',
   '学學',
@@ -118,29 +119,32 @@ export const KANJI_VARIANT_GROUPS: readonly string[] = [...mergedGroups.values()
   chars.join(''),
 );
 
-const additional = new Map<string, string>();
+const additionalVariantToCanonical = new Map<string, string>();
 for (const group of ADDITIONAL_GROUPS) {
   const chars = Array.from(group);
   const canonical = chars[0];
   if (canonical === undefined) continue;
-  for (const other of chars.slice(1)) additional.set(other, canonical);
+  for (const other of chars.slice(1)) additionalVariantToCanonical.set(other, canonical);
 }
-const additionalPattern = new RegExp('[' + [...additional.keys()].join('') + ']', 'gu');
+const additionalVariantPattern = new RegExp(
+  '[' + [...additionalVariantToCanonical.keys()].join('') + ']',
+  'gu',
+);
 export function foldAdditionalKanji(text: string): string {
-  return text.replace(additionalPattern, (ch) => additional.get(ch) ?? ch);
+  return text.replace(additionalVariantPattern, (ch) => additionalVariantToCanonical.get(ch) ?? ch);
 }
-const replacements = new Map<string, string>();
+const baseVariantToCanonical = new Map<string, string>();
 for (const group of BASE_GROUPS) {
   const characters = Array.from(group);
   const canonical = characters[0];
   if (canonical !== undefined)
-    for (const character of characters.slice(1)) replacements.set(character, canonical);
+    for (const character of characters.slice(1)) baseVariantToCanonical.set(character, canonical);
 }
-const pattern = new RegExp(`[${[...replacements.keys()].join('')}]`, 'gu');
+const baseVariantPattern = new RegExp(`[${[...baseVariantToCanonical.keys()].join('')}]`, 'gu');
 
-/** 漢字の異体字と漢字直後の字体指定を統一する。絵文字の字体指定は保持する。 */
 export function foldKanjiVariants(text: string): string {
+  // 漢字以外に続く VS16 まで剥がすと絵文字の表示指定を区別できなくなる。
   return text
     .replace(/(\p{Script=Han})[\uFE00-\uFE0F\u{E0100}-\u{E01EF}]+/gu, '$1')
-    .replace(pattern, (character) => replacements.get(character) ?? character);
+    .replace(baseVariantPattern, (character) => baseVariantToCanonical.get(character) ?? character);
 }

@@ -1,4 +1,6 @@
 import { expect, it } from 'vitest';
+import { MAX_VARIANT_EXPANSIONS } from '../../../src/domain/limits';
+import { sqliteMatchExpression } from '../../../src/storage/sqlite/sqlite-grams';
 import type { SearchField, ParsedQuery, StoredDocument } from '../../../src/domain/models';
 import { expandOkuriganaVariants, OKURIGANA_GROUPS } from '../../../src/search/okurigana-variants';
 import { prepareContentMatcher } from '../../../src/search/document-matcher';
@@ -131,4 +133,73 @@ it('skips quoted mail header matches in the preview without shifting source offs
     'literal',
   );
   expect(literal.ranges).toHaveLength(2);
+});
+
+it('matches katakana prolonged-sound variants and corporate abbreviations in normalized and kana modes', () => {
+  const serverMail = mail('メールサーバのメンテナンス通知');
+  expect(
+    prepareContentMatcher(
+      { ...query, terms: [{ field: 'body', text: 'サーバー' }] },
+      'normalized',
+      [],
+    )(serverMail),
+  ).toBe(true);
+  expect(
+    prepareContentMatcher(
+      { ...query, terms: [{ field: 'body', text: 'さーばー' }] },
+      'kana',
+      [],
+    )(serverMail),
+  ).toBe(true);
+  expect(
+    prepareContentMatcher(
+      { ...query, terms: [{ field: 'body', text: 'サーバー' }] },
+      'literal',
+      [],
+    )(serverMail),
+  ).toBe(false);
+
+  const corpMail = mail('㈱サンプル商事からのご案内');
+  expect(
+    prepareContentMatcher(
+      { ...query, terms: [{ field: 'body', text: '株式会社サンプル' }] },
+      'normalized',
+      [],
+    )(corpMail),
+  ).toBe(true);
+  expect(
+    prepareContentMatcher(
+      { ...query, terms: [{ field: 'body', text: '株式会社サンプル' }] },
+      'literal',
+      [],
+    )(corpMail),
+  ).toBe(false);
+});
+
+it('keeps ditto marks distinct from the full company designation', () => {
+  const ditto = mail('前回の会場：（同）');
+  const company = mail('合同会社サンプルからのご案内');
+  for (const mode of ['normalized', 'kana'] as const) {
+    const matchesCompany = prepareContentMatcher(
+      { ...query, terms: [{ field: 'body', text: '合同会社' }] },
+      mode,
+      [],
+    );
+    expect(matchesCompany(ditto)).toBe(false);
+    expect(matchesCompany(company)).toBe(true);
+    const matchesDitto = prepareContentMatcher(
+      { ...query, terms: [{ field: 'body', text: '（同）' }] },
+      mode,
+      [],
+    );
+    expect(matchesDitto(ditto)).toBe(true);
+    expect(matchesDitto(company)).toBe(false);
+  }
+});
+
+it('accepts eight spelling branches in SQLite and rejects a ninth', () => {
+  const branches = Array.from({ length: MAX_VARIANT_EXPANSIONS }, (_, i) => [String(i)]);
+  expect(MAX_VARIANT_EXPANSIONS).toBe(8);
+  expect(sqliteMatchExpression([], [branches]).split(' OR ')).toHaveLength(MAX_VARIANT_EXPANSIONS);
+  expect(() => sqliteMatchExpression([], [[...branches, ['x']]])).toThrow('invalid_search_tokens');
 });

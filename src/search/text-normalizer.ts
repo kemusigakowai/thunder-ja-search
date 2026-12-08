@@ -13,13 +13,11 @@ export function foldKana(text: string): string {
 export function lookupPostingKeys(gram: string, kana: boolean): readonly string[] {
   let keys = [''];
   for (const ch of gram) {
-    const variants = ADDITIONAL_GROUPS.find((group) => group[0] === ch);
+    const variants = ch === '~' ? '~〜' : ADDITIONAL_GROUPS.find((group) => group[0] === ch);
     const alternatives =
       kana && /[ぁ-ゖゝゞ]/u.test(ch)
         ? [ch, String.fromCharCode(ch.charCodeAt(0) + 0x60)]
-        : variants
-          ? Array.from(variants)
-          : [ch];
+        : Array.from(variants ?? ch);
     keys = keys.flatMap((prefix) => alternatives.map((ending) => prefix + ending));
   }
   return keys;
@@ -38,7 +36,7 @@ const latinEquivalents: Record<string, string> = {
   ħ: 'h',
 };
 
-export function normalizeForIndex(text: string): string {
+export function normalizeForLegacyPostings(text: string): string {
   const folded = text
     .normalize('NFKC')
     .toLowerCase()
@@ -56,6 +54,16 @@ export function normalizeForIndex(text: string): string {
   );
   return foldKanjiVariants(latin);
 }
+
+export function normalizeForIndex(text: string): string {
+  return normalizeForLegacyPostings(text).replace(/〜/gu, '~');
+}
+
+// v4 の保存値には U+301C が残る。追加漢字と同じ読み出し境界で新しい照合規則に合わせる。
+export function foldStoredVariants(text: string): string {
+  return foldAdditionalKanji(text.replace(/〜/gu, '~'));
+}
+
 export function normalizeText(text: string, mode: SearchMode = 'normalized'): string {
   if (mode === 'literal') return text;
   const normalized = foldAdditionalKanji(normalizeForIndex(text));

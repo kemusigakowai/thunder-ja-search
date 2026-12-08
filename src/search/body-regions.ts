@@ -74,6 +74,7 @@ function signatureStart(text: string, blockStart: number, blockEnd: number): num
   for (let i = 0; i < 25 && start > 0; i++) start = tail.lastIndexOf('\n', start - 2) + 1;
   const lastLines = tail.slice(start);
   for (const match of lastLines.matchAll(/^-- ?\r?$/gmu)) {
+    // 段落間の「--」を署名の開始とみなすと、それ以降の本文まで除外してしまう。
     if (start + match.index >= tail.length / 2) return blockStart + start + match.index;
   }
   // An ordinary section bounded by two rules should not consume the rest of
@@ -110,6 +111,7 @@ function urlRanges(text: string): { urls: number[]; noise: number[] } {
     const delimiter = url.search(/[?#]/u);
     const path = url.slice(0, delimiter < 0 ? undefined : delimiter);
     const slash = path.indexOf('/', path.indexOf('//') + 2);
+    // 署名付きURLの長い英数字やクエリに含まれる語は、URLを探すときだけ一致させる。
     if (slash >= 0)
       for (const token of path.slice(slash).matchAll(/\/([a-z\d]{24,})(?=\/|$)/giu)) {
         if (/[a-z]/iu.test(token[0]) && /\d/u.test(token[0]))
@@ -234,6 +236,7 @@ export function eligibleBody(
 ) {
   if (mode === 'literal')
     return value.literalText ? [{ start: 0, end: value.literalText.length }] : [];
+  // 通常・かな検索では引用を含めても引用ヘッダーを除くため、ヘッダー付きの本文は丸ごと返せない。
   if (
     !filters.excludeQuotes &&
     !filters.excludeSignatures &&

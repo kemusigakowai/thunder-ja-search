@@ -2,7 +2,7 @@ import type { StoredDocument } from '../domain/models';
 import { getSearchValues } from './document-matcher';
 import { bodySegments } from './quote-headers';
 import { addGrams } from './gram-generator';
-import { NORMALIZATION_VERSION, normalizeForIndex } from './text-normalizer';
+import { NORMALIZATION_VERSION, normalizeForLegacyPostings } from './text-normalizer';
 
 /**
  * 文字境界をまたいで結合しない正規化。原文の部分文字列が、正規化後も
@@ -15,7 +15,7 @@ export function independentIndexText(text: string, cache = new Map<string, strin
     for (const ch of run) {
       let folded = cache.get(ch);
       if (folded === undefined) {
-        folded = normalizeForIndex(ch);
+        folded = normalizeForLegacyPostings(ch);
         cache.set(ch, folded);
       }
       result += folded;
@@ -35,16 +35,17 @@ export function documentPostingGrams(stored: StoredDocument): readonly string[] 
   const cache = new Map<string, string>();
   const literalQuotes = new Set<string>();
   for (const value of getSearchValues(stored)) {
-    // Older rows retain their existing posting keys until their next MIME extraction.
+    // 更新・削除時に旧 postings と同じキーを復元する。U+301C は新しい保存値だけでは区別できない。
     if (value.field === 'body' && value.quoteHeaderRanges?.length) {
-      for (const part of bodySegments(value)) addGrams(grams, normalizeForIndex(part));
+      for (const part of bodySegments(value)) addGrams(grams, normalizeForLegacyPostings(part));
       addGrams(literalQuotes, independentIndexText(value.literalText, cache));
       continue;
     }
     const text =
-      stored.content.normalizationVersion === NORMALIZATION_VERSION
+      stored.content.normalizationVersion === NORMALIZATION_VERSION &&
+      !value.literalText.includes('〜')
         ? value.normalizedText
-        : normalizeForIndex(value.literalText);
+        : normalizeForLegacyPostings(value.literalText);
     addGrams(grams, text);
     const independent = independentIndexText(value.literalText, cache);
     if (independent !== text) addGrams(grams, independent);

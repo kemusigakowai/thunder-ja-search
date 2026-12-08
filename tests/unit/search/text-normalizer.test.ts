@@ -22,6 +22,14 @@ describe('normalizeText', () => {
     expect(normalizeText('ＡＢＣ ガイド', 'literal')).toBe('ＡＢＣ ガイド');
     expect(normalizeText('ABC', 'literal')).not.toBe(normalizeText('abc', 'literal'));
   });
+
+  it('unifies wave dash and fullwidth tilde in normalized mode while preserving literal mode', () => {
+    expect(normalizeText('10時\u301c12時')).toBe('10時~12時');
+    expect(normalizeText('10時\uff5e12時')).toBe('10時~12時');
+    expect(normalizeText('10時\u301c12時', 'literal')).not.toBe(
+      normalizeText('10時\uff5e12時', 'literal'),
+    );
+  });
 });
 
 // 人名の同一性ではなく、明示した文字の対応だけを検証する。
@@ -36,6 +44,11 @@ describe('kanji variants', () => {
 });
 
 describe('extended explicit kanji variants', () => {
+  it('keeps all six Sai forms distinct only in literal mode', () => {
+    const forms = Array.from('斎齋斉齊䶒齐');
+    expect(forms.map((ch) => normalizeText(ch))).toEqual(Array(6).fill('斎'));
+    expect(forms.map((ch) => normalizeText(ch, 'literal'))).toEqual(forms);
+  });
   it.each(KANJI_VARIANT_GROUPS)(
     'normalizes each form in %s and preserves the source in literal mode',
     (group) => {

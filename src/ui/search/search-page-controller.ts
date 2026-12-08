@@ -811,6 +811,7 @@ export class SearchPageController {
     if ((expired || stale) && this.activeInput && this.worker) {
       const target = this.queuedPage?.index ?? this.targetPage;
       if (stale) this.clearResults();
+      // 連続同期で検索中のスナップショットが更新され続けても、同じページの再取得を打ち切れるようにする。
       if (expired ? this.cursorRetries++ < 1 : this.staleRetries++ < 2) {
         this.pagination.cancelPage();
         this.silentRefresh = true;

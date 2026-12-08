@@ -189,3 +189,19 @@ it('confirms pills outside composition, edits values and restores multiword lite
   key('Backspace');
   expect(document.querySelector('.query-pill')).toBeNull();
 });
+
+it('builds fiscal-year and Japanese era period queries from the condition builder UI', () => {
+  const { conditions, search } = mount();
+  const builder = element<HTMLDetailsElement>('#condition-builder');
+  builder.open = true;
+  builder.dispatchEvent(new Event('toggle'));
+  const period = element<HTMLSelectElement>('[data-condition="period"]');
+  const labels = Array.from(period.options).map((o) => o.textContent);
+  expect(labels).toContain('今年度');
+  expect(labels).toContain('昨年度');
+  period.value = '今年度';
+  element<HTMLButtonElement>('#build-add').click();
+  expect(conditions.text).toBe('期間：今年度');
+  expect(conditions.render().parsed.ok).toBe(true);
+  expect(search).toHaveBeenCalledTimes(1);
+});
