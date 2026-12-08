@@ -59,6 +59,8 @@ subject:"第1回 会議" from:tanaka@example.org
 
 ## インストール
 
+詳しい手順（PowerShell / ターミナルの開き方、初回設定、トラブル対処）は[ユーザーガイド](docs/user-guide.md)を参照してください。
+
 ### スクリプトでインストール（推奨・Thunderbird を終了して実行）
 
 最新の `.xpi` を [Releases](https://github.com/kemusigakowai/thunder-ja-search/releases) から自動取得・SHA-256 検証して、Thunderbird の既定プロファイルへ配置します（旧版 `thunder-ja-search@local` がある場合は自動で削除します）。
@@ -135,6 +137,7 @@ docs/           設計書・ATN 審査向け資料・異体字対応表
 
 ## ドキュメント
 
+- [ユーザーガイド（インストール・初期設定・使い方・FAQ）](docs/user-guide.md)
 - [アーキテクチャ設計](docs/design.md)
 - [異体字対応表](docs/kanji-variants.md)
 - [配布物・SQLite WASM 確認手順（ATN 審査向け）](docs/atn-review-notes.md)
