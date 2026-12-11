@@ -64,6 +64,36 @@ export function foldStoredVariants(text: string): string {
   return foldAdditionalKanji(text.replace(/〜/gu, '~'));
 }
 
+/** ASCII letters/digits and Han needles survive normalization at a substring boundary. */
+export function stableBodyNeedle(needle: string): boolean {
+  return /^[a-z0-9\p{Script=Han}]+$/u.test(needle);
+}
+
+/** A normalized visible interval can end inside a composed character in the stored body.
+ * Keep a searchable run that survives normalization with the surrounding text. */
+export function bodyIndexNeedle(needle: string): string {
+  if (stableBodyNeedle(needle)) return needle;
+  let longest = '';
+  // Sigma changes with surrounding cased letters. Conjoining jamo and combining marks
+  // can merge across an edge. Other scripts still provide usable interior grams.
+  const runs =
+    /(?:(?![σς\u1100-\u11ff\ua960-\ua97f\ud7b0-\ud7ff])[\p{L}\p{N}\p{Extended_Pictographic} ._/@:~-])+/gu;
+  for (const [run] of needle.matchAll(runs)) {
+    const points = Array.from(run);
+    const first = points[0] ?? '';
+    const last = points.at(-1) ?? '';
+    const safe = /[a-z0-9ぁ-ゖァ-ヶー\p{Script=Han}\u{1f300}-\u{1faff} ._/@:~-]/u;
+    const start = safe.test(first) ? 0 : first.length;
+    const mayCompose =
+      /[わゐゑを]/u.test(last) ||
+      (/[ぁ-ゖァ-ヶ]/u.test(last) &&
+        ['\u3099', '\u309a'].some((mark) => (last + mark).normalize('NFC') !== last + mark));
+    const end = !safe.test(last) || mayCompose ? run.length - last.length : run.length;
+    if (end - start > longest.length) longest = run.slice(start, end);
+  }
+  return longest;
+}
+
 export function normalizeText(text: string, mode: SearchMode = 'normalized'): string {
   if (mode === 'literal') return text;
   const normalized = foldAdditionalKanji(normalizeForIndex(text));

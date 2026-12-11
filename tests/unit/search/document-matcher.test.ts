@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   EMPTY_FILTERS,
   type DocumentRecord,
@@ -337,4 +337,85 @@ it('requires paired short ASCII rules with contact details before excluding a si
   }
   expect(match('序文\n---\n' + card, 'Example')).toBe(true);
   expect(match('序文\n---\n経費報告\n次回予定\n---\n追記', '経費報告')).toBe(true);
+});
+
+it.each([
+  ['sql', 'SQL', 'PostgreSQL'],
+  ['sql', 'SQL', 'SQLite'],
+  ['api', 'API', 'FastAPI'],
+  ['api', 'API', 'API仕様'],
+  ['ai', 'AI', '生成AI'],
+  ['s01', 'S01', 'S01-A'],
+])('preserves %s substrings in %s with the original literal casing', (query, exact, body) => {
+  const row = storedDocument({}, [body]);
+  for (const mode of ['normalized', 'kana'] as const)
+    expect(matchDocument(row, parsed(query), EMPTY_FILTERS, mode)).toBe(true);
+  expect(matchDocument(row, parsed(exact), EMPTY_FILTERS, 'literal')).toBe(true);
+  expect(matchDocument(row, parsed(query), EMPTY_FILTERS, 'literal')).toBe(false);
+});
+it('rejects split grams from cached whole text without opening body regions', () => {
+  for (const ranked of [undefined, new RankedDocumentValues('normalized')]) {
+    const row = storedDocument({}, ['ap ... pi']);
+    const value = row.content.values[0];
+    if (!value) throw Error('missing_body');
+    const normalized = vi.fn(() => 'ap ... pi');
+    Object.defineProperties(value, {
+      literalText: {
+        get() {
+          throw Error('unexpected body regions');
+        },
+      },
+      normalizedText: { get: normalized },
+    });
+    const matches = prepareContentMatcher(
+      parsed('除外：sql api'),
+      'normalized',
+      [],
+      ['body'],
+      false,
+      [],
+      ranked,
+    );
+    expect(
+      matches({ ...row, content: { ...row.content, normalizationVersion: NORMALIZATION_VERSION } }),
+    ).toBe(false);
+    expect(normalized).toHaveBeenCalledTimes(1);
+  }
+});
+
+it.each(['normalized', 'kana'] as const)(
+  'retains quote, signature and tracking exclusions for api in %s',
+  (mode) => {
+    for (const [body, filters] of [
+      ['> API仕様', { excludeQuotes: true }],
+      ['long introduction before the signature\n-- \nFastAPI', { excludeSignatures: true }],
+      ['https://example.com/path?tracking=api', {}],
+    ] as const) {
+      expect(
+        matchDocument(
+          storedDocument({}, [body]),
+          parsed('api'),
+          { ...EMPTY_FILTERS, ...filters },
+          mode,
+        ),
+      ).toBe(false);
+    }
+  },
+);
+
+it('preserves a match when an HTML quote boundary separates a halfwidth voicing mark', () => {
+  const row = storedDocument({}, ['ｶﾞ']);
+  const stored = {
+    ...row,
+    content: {
+      ...row.content,
+      values: row.content.values.map((v) => ({ ...v, quoteBodyRanges: [1, 2] })),
+    },
+  };
+  for (const mode of ['normalized', 'kana'] as const) {
+    expect(
+      matchDocument(stored, parsed('カ'), { ...EMPTY_FILTERS, excludeQuotes: true }, mode),
+    ).toBe(true);
+    expect(matchDocument(stored, parsed('カ'), EMPTY_FILTERS, mode)).toBe(false);
+  }
 });

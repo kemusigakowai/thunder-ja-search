@@ -10,6 +10,13 @@ import { NORMALIZATION_VERSION, normalizeForIndex } from '../../search/text-norm
 
 export type SqliteWireRow = Record<string, SqlValue>;
 
+export const MAX_BATCH_CHARACTERS = 1024 * 1024;
+
+export function expandedCharacters(row: StoredDocument, wire: SqliteWireRow): number {
+  const header = typeof wire.header_text === 'string' ? wire.header_text.length : 0;
+  return row.content.values.reduce((sum, value) => sum + value.literalText.length, header);
+}
+
 export function wireBytes(row: SqliteWireRow): number {
   const header = row.header_text,
     body = row.payload;
@@ -81,6 +88,7 @@ export function decodeHeaderOnlyRow(row: SqliteWireRow, generation: number): Sto
   const document = JSON.parse(row.header_text) as DocumentRecord;
   const sync = document.syncState;
   return {
+    bodyOmitted: true,
     document,
     content: {
       generation: sync?.generation ?? generation,

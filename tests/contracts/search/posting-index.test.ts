@@ -1244,6 +1244,67 @@ describe('quoted mail headers', () => {
   });
 });
 
+it('keeps visible body matches at a quote boundary in both indexed backends', async () => {
+  const index = await openIndex();
+  const sqlite = await sqlite3InitModule();
+  const database = new sqlite.oo1.DB(':memory:');
+  try {
+    const sql = new SqliteIndex(database);
+    const row = stored(1, { bodyTexts: ['ｶﾞ', 'ΟΣΑ', 'ワ\u3099', '↔\u0338'] });
+    const split = {
+      ...row,
+      content: {
+        ...row.content,
+        values: row.content.values.map((v) => ({
+          ...v,
+          quoteBodyRanges: [v.literalText.length - 1, v.literalText.length],
+        })),
+      },
+    };
+    sql.apply([{ id: 1, row: split }]);
+    await index.writer.upsert(split);
+    const folders = ['folder-a'];
+    const meta = await index.reader.readMeta();
+    for (const [text, mode] of [
+      ['本文：カ', 'normalized'],
+      ['か', 'kana'],
+      ['わ', 'kana'],
+      ['本文：↔', 'normalized'],
+      ['ος', 'normalized'],
+    ] as const) {
+      const parsed = query(text);
+      for (const excludeQuotes of [true, false]) {
+        const filters: SearchFilters = { ...EMPTY_FILTERS, excludeQuotes, targetFields: ['body'] };
+        const seed = prepareSqliteSeed(parsed, mode, filters.targetFields, []);
+        const sqliteRows = sql.rows(
+          sql.candidates({ query: parsed, filters, folders, ...seed, ascending: true }),
+        );
+        const idbRows: StoredDocument[] = [];
+        for await (const batch of index.reader.iterateRanked(
+          parsed,
+          mode,
+          filters,
+          new Set(folders),
+          [],
+          meta,
+          () => false,
+        ))
+          idbRows.push(...batch);
+        for (const rows of [sqliteRows, idbRows]) {
+          expect(
+            rows
+              .filter((r) => matchDocument(r, parsed, filters, mode))
+              .map((r) => r.document.docNo),
+          ).toEqual(excludeQuotes ? [1] : []);
+        }
+      }
+    }
+  } finally {
+    database.close();
+    await index.close();
+  }
+});
+
 it('returns the same variant, compound, exclusion, contact and scoped results from FTS5 and postings', async () => {
   const index = await openIndex();
   const sqlite = await sqlite3InitModule();
@@ -1268,7 +1329,7 @@ it('returns the same variant, compound, exclusion, contact and scoped results fr
         },
       }),
       stored(5, { subject: '申込 打合せ資料', overrides: { folderKey: 'other', isFlagged: true } }),
-      stored(6, { bodyTexts: ['申込　a+b'] }),
+      stored(6, { bodyTexts: ['申込　a+b', 'ﾌﾟﾛﾊﾞｲﾀﾞｰ契約のｻｰﾊﾞ設定'] }),
     ];
     sql.apply(rows.map((row) => ({ id: row.document.docNo, row })));
     for (const row of rows) await index.writer.upsert(row);
@@ -1281,6 +1342,8 @@ it('returns the same variant, compound, exclusion, contact and scoped results fr
       ['差出人：申し込み', 'normalized', [4]],
       ['件名：申し込み', 'literal', [2]],
       ['本文：a+b', 'normalized', [6]],
+      ['本文：プロバイダ契約のサーバー設定', 'normalized', [6]],
+      ['本文：プロバイダ契約のさーばー設定', 'kana', [6]],
     ] as const;
     const folders = ['folder-a', 'folder-b'];
     const meta = await index.reader.readMeta();

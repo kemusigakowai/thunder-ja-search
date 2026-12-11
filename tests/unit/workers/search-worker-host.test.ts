@@ -204,7 +204,7 @@ describe('SearchWorkerHost', () => {
       displayName: 'Team',
     };
     reader.documents = [{ ...original, document: { ...original.document, toValues: [box] } }];
-    reader.contacts = [{ contactId: 'desk', names: ['directoryname'], addresses: [box.address] }];
+    reader.contacts = [{ contactId: 'desk', names: ['email'], addresses: [box.address] }];
     const readContacts = vi.spyOn(reader, 'readContacts');
     const replies: WorkerSearchReply[] = [];
     const host = new SearchWorkerHost(
@@ -216,7 +216,8 @@ describe('SearchWorkerHost', () => {
       type: 'search.start',
       requestId: 'contact-search',
       payload: {
-        text: 'directoryname',
+        text: 'email',
+        romaji: true,
         mode: 'normalized',
         filters: EMPTY_FILTERS,
         useContacts: true,
@@ -230,7 +231,8 @@ describe('SearchWorkerHost', () => {
         payload: {
           searchRequestId: 'contact-search',
           docId: 'doc-1',
-          query: 'directoryname',
+          query: 'email',
+          romaji: true,
           mode: 'normalized',
           useContacts: true,
         },
@@ -833,26 +835,81 @@ it('hydrates only matching bodies and joins reply context within the requested f
   host.dispose();
 });
 
-it('keeps all matches from large conversations and batches their presentation reads', async () => {
+it.each([100, 12])(
+  'keeps all thread matches when the reader returns at most %i rows per batch',
+  async (limit) => {
+    const reader = new FakeReader();
+    reader.documents = Array.from({ length: 205 }, (_, i) => {
+      const row = storedDocument(i + 1);
+      return { ...row, document: { ...row.document, threadKey: 'ref:root' } };
+    });
+    const getDocuments = vi.fn(async (ids: readonly string[]) =>
+      reader.documents.filter((row) => ids.slice(0, limit).includes(row.document.docId)),
+    );
+    const getThreadContext = vi.fn(async () => []);
+    const replies: WorkerSearchReply[] = [];
+    const host = new SearchWorkerHost(
+      Object.assign(reader, { getDocuments, getThreadContext }),
+      (reply) => replies.push(reply),
+    );
+    const request = start('large-thread');
+    await host.handle({ ...request, payload: { ...request.payload, groupThreads: true } });
+    const page = repliesOfType(replies, 'search.page').at(-1)?.payload as SearchPage;
+    expect([page.total, page.mailTotal, page.hits[0]?.threadMembers?.length]).toEqual([
+      1, 205, 204,
+    ]);
+    expect(getDocuments).toHaveBeenCalledTimes(Math.ceil(205 / limit));
+    if (limit === 100)
+      expect(getDocuments.mock.calls.map(([ids]) => ids.length)).toEqual([100, 100, 5]);
+    expect(getThreadContext).not.toHaveBeenCalled();
+    host.dispose();
+  },
+);
+
+it('reports a dictionary load error for the current request and retries with a different match', async () => {
   const reader = new FakeReader();
-  reader.documents = Array.from({ length: 205 }, (_, i) => {
-    const row = storedDocument(i + 1);
-    return { ...row, document: { ...row.document, threadKey: 'ref:root' } };
-  });
-  const getDocuments = vi.fn(async (ids: readonly string[]) =>
-    reader.documents.filter((row) => ids.includes(row.document.docId)),
-  );
-  const getThreadContext = vi.fn(async () => []);
+  const alpha = storedDocument(1);
+  const bravo = storedDocument(2);
+  reader.documents = [
+    { ...alpha, document: { ...alpha.document, subject: 'PostgreSQL Alpha' } },
+    { ...bravo, document: { ...bravo.document, subject: '令和 支払い Bravo' } },
+  ];
   const replies: WorkerSearchReply[] = [];
-  const host = new SearchWorkerHost(
-    Object.assign(reader, { getDocuments, getThreadContext }),
-    (reply) => replies.push(reply),
-  );
-  const request = start('large-thread');
-  await host.handle({ ...request, payload: { ...request.payload, groupThreads: true } });
-  const page = repliesOfType(replies, 'search.page').at(-1)?.payload as SearchPage;
-  expect([page.total, page.mailTotal, page.hits[0]?.threadMembers?.length]).toEqual([1, 205, 204]);
-  expect(getDocuments.mock.calls.map(([ids]) => ids.length)).toEqual([100, 100, 5]);
-  expect(getThreadContext).not.toHaveBeenCalled();
-  host.dispose();
+  const host = new SearchWorkerHost(reader, (reply) => replies.push(reply));
+  const lookup = (id: string, text: string) => {
+    const request = start(id);
+    return host.handle({ ...request, payload: { ...request.payload, text } });
+  };
+  const fetch = vi
+    .spyOn(globalThis, 'fetch')
+    .mockResolvedValueOnce(new Response('', { status: 503 }))
+    .mockResolvedValueOnce(new Response('令和\tレイワ\n支払い\tシハライ\n'));
+  try {
+    await lookup('alpha', 'Alpha');
+    expect(replies.at(-1)).toMatchObject({
+      type: 'search.page',
+      payload: { total: 1, hits: [{ docId: 'doc-1' }] },
+    });
+    const text = '読み：れいわ 読み：しはらい';
+    await lookup('failed', text);
+    expect(replies.at(-1)).toMatchObject({
+      requestId: 'failed',
+      type: 'search.failed',
+      payload: { code: 'reading_dictionary_unavailable' },
+    });
+    expect(repliesOfType(replies, 'search.page')).toHaveLength(1);
+    await lookup('bravo', text);
+    expect(replies.at(-1)).toMatchObject({
+      requestId: 'bravo',
+      type: 'search.page',
+      payload: {
+        total: 1,
+        hits: [{ docId: 'doc-2', matchDetails: [expect.stringContaining('れいわ しはらい')] }],
+      },
+    });
+    expect(fetch).toHaveBeenCalledTimes(2);
+  } finally {
+    host.dispose();
+    fetch.mockRestore();
+  }
 });

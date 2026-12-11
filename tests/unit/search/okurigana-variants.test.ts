@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { MAX_VARIANT_EXPANSIONS } from '../../../src/domain/limits';
-import { sqliteMatchExpression } from '../../../src/storage/sqlite/sqlite-grams';
+import { prepareSqliteSeed, sqliteMatchExpression } from '../../../src/storage/sqlite/sqlite-grams';
 import type { SearchField, ParsedQuery, StoredDocument } from '../../../src/domain/models';
 import { expandOkuriganaVariants, OKURIGANA_GROUPS } from '../../../src/search/okurigana-variants';
 import { prepareContentMatcher } from '../../../src/search/document-matcher';
@@ -8,7 +8,11 @@ import { createDocumentPreview } from '../../../src/search/document-preview';
 import { createResultPresentation } from '../../../src/search/result-snippet';
 import { prepareRelevance } from '../../../src/search/relevance';
 import { termNeedles } from '../../../src/search/prepared-query';
-import { normalizeForIndex, NORMALIZATION_VERSION } from '../../../src/search/text-normalizer';
+import {
+  normalizeText,
+  normalizeForIndex,
+  NORMALIZATION_VERSION,
+} from '../../../src/search/text-normalizer';
 
 function mail(value: string, field: SearchField = 'body'): StoredDocument {
   return {
@@ -47,7 +51,7 @@ const query: ParsedQuery = {
   toExclusiveMs: null,
 };
 
-it('keeps exact queries first and expands one longest approved spelling in normalized modes', () => {
+it('keeps exact queries first and expands approved spellings in normalized modes', () => {
   for (const group of OKURIGANA_GROUPS) {
     for (const spelling of group) {
       const result = expandOkuriganaVariants(spelling, 'normalized');
@@ -202,4 +206,58 @@ it('accepts eight spelling branches in SQLite and rejects a ninth', () => {
   expect(MAX_VARIANT_EXPANSIONS).toBe(8);
   expect(sqliteMatchExpression([], [branches]).split(' OR ')).toHaveLength(MAX_VARIANT_EXPANSIONS);
   expect(() => sqliteMatchExpression([], [[...branches, ['x']]])).toThrow('invalid_search_tokens');
+});
+
+it.each(['normalized', 'kana'] as const)(
+  'limits generic long vowels to katakana stems in %s mode',
+  (mode) => {
+    const variants = (text: string) => termNeedles({ field: null, text }, mode);
+    for (const word of [
+      'カラー',
+      'エラー',
+      'フリー',
+      'スルー',
+      'クルー',
+      'コピー',
+      'メニュー',
+      'レビュー',
+      'たなか',
+      'おしらせ',
+      'ました',
+      'たなか様',
+      'エンジニア',
+      'セキュリティ',
+    ]) {
+      expect(variants(word)).toEqual([normalizeText(word, mode)]);
+    }
+    for (const [term, alternative] of [
+      ['ｴﾝｼﾞﾆｱｰ', 'エンジニア'],
+      ['プロバイダ契約', 'プロバイダー契約'],
+      ['セキュリティー', 'セキュリティ'],
+      ['マネージャ設定', 'マネージャー設定'],
+      ['ユーザーデータ', 'ユーザデータ'],
+      ['サーバー設定', 'サーバ設定'],
+      ['コンピューターウイルス', 'コンピュータウィルス'],
+      ['セキュリティホール', 'セキュリティーホール'],
+    ] as const)
+      expect(variants(term)).toContain(normalizeText(alternative, mode));
+  },
+);
+
+it('selects complete spelling groups longest first within the SQLite branch budget', () => {
+  const text = 'お問い合わせ申込書サーバー';
+  const term = { text, field: null };
+  const parsed = { ...query, terms: [term] };
+  const variants = termNeedles(term, 'normalized');
+  expect(variants[0]).toBe(text);
+  expect(new Set(variants)).toEqual(
+    new Set(
+      ['お問い合わせ', 'お問合せ', 'お問い合せ'].flatMap((prefix) =>
+        ['サーバー', 'サーバ'].map((suffix) => prefix + '申込書' + suffix),
+      ),
+    ),
+  );
+  const { terms, termGroups } = prepareSqliteSeed(parsed, 'normalized', undefined, []);
+  expect(termGroups[0]).toHaveLength(variants.length);
+  expect(sqliteMatchExpression(terms, termGroups)).toContain(' OR ');
 });

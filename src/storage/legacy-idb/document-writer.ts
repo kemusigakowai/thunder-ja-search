@@ -1,6 +1,11 @@
 import { limitStoredContent } from '../content-level';
 import { markSqliteDocument } from '../index-database';
-import { ReadingIndexChanges, reusableReadings } from '../header-reading-index';
+import { READING_DICTIONARY_VERSION } from '../../search/readings';
+import {
+  ReadingIndexChanges,
+  mergeHeaderReadings,
+  readingCursorKey,
+} from '../header-reading-index';
 import { performanceRecorder } from '../../diagnostics/performance-recorder';
 import type { DocumentRecord, IndexJob, StoredDocument } from '../../domain/models';
 import {
@@ -204,6 +209,7 @@ async function writeBatch(
         const folderCounts = new Map<string, FolderCounts>();
         const defer = deferEmptyIndex && meta.nextDocNo === 1 && !meta.postingsBuild;
         let nextDocNo = meta.nextDocNo;
+        let firstStale = Infinity;
         let orderChanged = false;
         for (const [i, row] of rows.entries()) {
           let item = row.item;
@@ -237,15 +243,13 @@ async function writeBatch(
           const limited = limitStoredContent(item, meta.contentLevel);
           const contentChanged = limited !== item;
           item = limited;
-          const { headerReadings: incoming, ...header } = item.document;
-          const readings =
-            reusableReadings(item.document, old?.headerReadings) ??
-            reusableReadings(item.document, incoming);
-          readingIndex.replace(item.document.docNo, old?.headerReadings, readings);
+          const header = mergeHeaderReadings(item.document, old);
+          readingIndex.replace(header.docNo, old?.headerReadings, header.headerReadings);
+          if (header.headerReadingVersion !== READING_DICTIONARY_VERSION)
+            firstStale = Math.min(firstStale, header.docNo);
           item = {
             document: {
               ...header,
-              ...(readings ? { headerReadings: readings } : {}),
               syncState: documentSyncState(item.content),
             },
             content: item.content,
@@ -286,6 +290,12 @@ async function writeBatch(
             } else if (!job.ephemeral) tx.objectStore('jobs').delete(job.jobId);
           }
           saved.add(item.document.docId);
+        }
+        if (Number.isFinite(firstStale)) {
+          const store = tx.objectStore('meta');
+          const cursor = await requestValue<number | undefined>(store.get(readingCursorKey));
+          if (cursor === undefined || cursor >= firstStale)
+            store.put(firstStale - 1, readingCursorKey);
         }
         // 未完成の初期索引は全文検索中。構築が始まるまで転置索引への個別書込をしない。
         await readingIndex.commit(tx);

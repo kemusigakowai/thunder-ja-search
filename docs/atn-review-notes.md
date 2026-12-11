@@ -9,17 +9,17 @@ Node.js 20.19 以上を使用し、リポジトリ直下で以下を実行しま
 ```sh
 npm ci
 npm run package
-(cd artifacts && sha256sum -c thunder-ja-search-0.18.1.xpi.sha256)
-unzip -p artifacts/thunder-ja-search-0.18.1.xpi sqlite/sqlite3.wasm | sha256sum
+(cd artifacts && sha256sum -c thunder-ja-search-0.18.2.xpi.sha256)
+unzip -p artifacts/thunder-ja-search-0.18.2.xpi sqlite/sqlite3.wasm | sha256sum
 sha256sum node_modules/@sqlite.org/sqlite-wasm/dist/sqlite3.wasm
 ```
 
-## 同梱する SQLite WASM と読み辞書
+## 同梱する SQLite WASM と読み仮名辞書
 
 - SQLite は公式 npm パッケージ `@sqlite.org/sqlite-wasm@3.54.1-build1` を使用します。バージョンと配布物の integrity は `package-lock.json` で固定しています。
 - `tools/build.mjs` が配布元の WASM をそのままコピーするため、上記 2 つの SHA-256 はともに `b8a92a19f441a90ff2339fe988fbe317c4adf3ed844096f12aee04aa72d58257` になります。
 - Storage Worker の JavaScript は `tools/build.mjs` が esbuild でバンドルします。
-- 読み辞書は `kuromoji` に含まれる IPADIC から `tools/build-reading-dictionary.mjs` が TSV 形式で生成します。
+- 読み仮名辞書は `kuromoji` に含まれる IPADIC から `tools/build-reading-dictionary.mjs` が業務語・元号・法人格の読みを補って TSV 形式で生成します。
 
 ## CSP とセキュリティ
 

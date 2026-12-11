@@ -1,5 +1,13 @@
+import { READING_DICTIONARY_VERSION } from '../../search/readings';
 import type { Database, SqlValue } from '@sqlite.org/sqlite-wasm';
-import { contentPayload, decodeRow, wireBytes, type SqliteWireRow } from './sqlite-payload';
+import {
+  contentPayload,
+  decodeRow,
+  expandedCharacters,
+  MAX_BATCH_CHARACTERS,
+  wireBytes,
+  type SqliteWireRow,
+} from './sqlite-payload';
 import type {
   DocumentRecord,
   FolderRecord,
@@ -10,7 +18,12 @@ import type {
 import { subjectThreadKey } from '../../search/threads';
 import { decodeFolderCounts, type FolderCounts } from '../folder-counts';
 import type { SqliteAlias } from './sqlite-client';
-import { indexTokens, sqliteMatchExpression, type SqliteTermGroups } from './sqlite-grams';
+import {
+  indexTokens,
+  sqliteMatchExpression,
+  sqliteBodyExpression,
+  type SqliteTermGroups,
+} from './sqlite-grams';
 import {
   dropCountTriggers,
   dropIndexes,
@@ -32,6 +45,7 @@ export interface SqliteSelection {
   readonly folders: readonly string[];
   readonly terms: readonly string[];
   readonly termGroups?: SqliteTermGroups;
+  readonly bodySpellings?: readonly (readonly string[])[];
   readonly ascending: boolean;
 }
 
@@ -139,6 +153,7 @@ export class SqliteIndex {
       );
       this.setMeta('epoch', epoch);
       this.setMeta('cursor', 0);
+      this.setMeta('readingVersion', READING_DICTIONARY_VERSION);
     });
     this.countsCache = null;
     this.hasPendingGrams = null;
@@ -354,8 +369,12 @@ export class SqliteIndex {
     return this.countsCache;
   }
   candidates(selection: SqliteSelection): number[] {
+    return this.selectCandidates(selection).ids;
+  }
+
+  selectCandidates(selection: SqliteSelection): { ids: number[]; bodyIds?: number[] } {
     const { query, filters, folders, terms, ascending } = selection;
-    if (!folders.length) return [];
+    if (!folders.length) return { ids: [] };
     const predicates: string[] = [],
       bind: SqlValue[] = [];
     // 全選択時も、対象から外れた直後で削除待ちのフォルダーがDBに残り得る。
@@ -399,27 +418,43 @@ export class SqliteIndex {
       : 'SELECT rowid FROM grams WHERE grams MATCH ?';
     const match = sqliteMatchExpression(terms, selection.termGroups);
     // スターが少なければ先に絞る方が安い。1025件目があれば通常のFTS経路を使う。
-    if (filters.isFlagged === true && match) {
+    const bodyMatch = sqliteBodyExpression(selection.bodySpellings ?? []);
+    if (filters.isFlagged === true && match && !bodyMatch) {
       const flagged = this.database
         .selectValues(base + where(predicates) + ' ORDER BY ' + order + ' LIMIT 1025', bind)
         .map(Number);
       if (flagged.length <= 1024) {
-        if (!flagged.length) return [];
+        if (!flagged.length) return { ids: [] };
         const grams = this.database.selectValues(hits + ' LIMIT ?', [match, flagged.length + 1]);
-        if (grams.length > flagged.length) return flagged;
+        if (grams.length > flagged.length) return { ids: flagged };
         const numbers = new Set(grams.map(Number));
-        return flagged.filter((id) => numbers.has(id));
+        return { ids: flagged.filter((id) => numbers.has(id)) };
       }
     }
     if (match) {
       predicates.push('doc_no IN (' + hits + ')');
       bind.push(match);
     }
-    const sql = base + where(predicates) + ' ORDER BY ' + order;
-    // sqlite-wasm はプレースホルダーがない文に空配列をバインドすると例外を投げる。
-    return (
-      bind.length ? this.database.selectValues(sql, bind) : this.database.selectValues(sql)
-    ).map(Number);
+    const suffix = where(predicates) + ' ORDER BY ' + order;
+    if (!bodyMatch) return { ids: this.database.selectValues(base + suffix, bind).map(Number) };
+    // Evaluate both sets on the same scoped snapshot. Only document numbers
+    // participate in the sort and the MATCH subquery is independent of the row.
+    const ids: number[] = [],
+      bodyIds: number[] = [];
+    const stmt = this.database.prepare(
+      'SELECT doc_no,doc_no IN (' + hits + ') FROM documents' + suffix,
+    );
+    try {
+      stmt.bind([bodyMatch, ...bind]);
+      while (stmt.step()) {
+        const id = Number(stmt.get(0));
+        ids.push(id);
+        if (stmt.get(1)) bodyIds.push(id);
+      }
+    } finally {
+      stmt.finalize();
+    }
+    return { ids, bodyIds };
   }
   headerRows(after: number, limit: number, folderKey?: string): DocumentRecord[] {
     const query = folderKey === undefined ? 'p.doc_no>?' : 'p.doc_no>? AND d.folder_key=?';
@@ -451,15 +486,46 @@ export class SqliteIndex {
       )
       .map((row) => JSON.parse(String(row)) as DocumentRecord);
   }
-  rowsByDocIds(ids: readonly string[], selectedOnly = false): StoredDocument[] {
-    return this.database
-      .selectObjects(
-        'SELECT p.header_text,p.payload FROM json_each(?) l JOIN documents d ON d.doc_id=l.value JOIN document_payloads p USING(doc_no)' +
-          (selectedOnly ? ' JOIN folders f ON f.folder_key=d.folder_key AND f.is_selected=1' : '') +
-          ' ORDER BY l.key',
-        [JSON.stringify(ids)],
-      )
-      .map(decodeRow);
+  rowsByDocIds(
+    ids: readonly string[],
+    selectedOnly = false,
+    allowPartial = false,
+  ): StoredDocument[] {
+    const scope = selectedOnly
+      ? ' JOIN folders f ON f.folder_key=d.folder_key AND f.is_selected=1'
+      : '';
+    if (!allowPartial)
+      return this.database
+        .selectObjects(
+          'SELECT p.header_text,p.payload FROM json_each(?) l JOIN documents d ON d.doc_id=l.value JOIN document_payloads p USING(doc_no)' +
+            scope +
+            ' ORDER BY l.key',
+          [JSON.stringify(ids)],
+        )
+        .map(decodeRow);
+    // Page rendering can consume a prefix. Point lookups avoid sorting or
+    // inflating every requested payload before reaching the text budget.
+    const statement = this.database.prepare(
+      'SELECT p.header_text,p.payload FROM documents d JOIN document_payloads p USING(doc_no)' +
+        scope +
+        ' WHERE d.doc_id=?',
+    );
+    const rows: StoredDocument[] = [];
+    let characters = 0;
+    try {
+      for (const id of ids) {
+        if (!statement.bind([id]).step()) break;
+        const record = { header_text: statement.get(0), payload: statement.get(1) };
+        const row = decodeRow(record);
+        rows.push(row);
+        characters += expandedCharacters(row, record);
+        if (characters >= MAX_BATCH_CHARACTERS) break;
+        statement.reset();
+      }
+    } finally {
+      statement.finalize();
+    }
+    return rows;
   }
   wireRows(ids: readonly number[], maxBytes = Infinity, selectedOnly = false): SqliteWireRow[] {
     const first = ids[0];

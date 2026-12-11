@@ -26,8 +26,10 @@ export class SyncStatusMonitor {
     onError: (error: unknown) => void,
   ): void {
     if (this.disposed) return;
+    if (this.pollingTimer !== null) clearTimeout(this.pollingTimer);
     this.pollingTimer = setTimeout(
       () => {
+        this.pollingTimer = null;
         runUiOperation(onTick(), (error) => {
           onError(error);
           this.schedulePoll(false, onTick, onError);

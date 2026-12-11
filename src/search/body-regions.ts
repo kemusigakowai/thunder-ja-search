@@ -1,3 +1,4 @@
+import { bodyUrls } from './body-urls';
 import type { IndexedFieldValue, SearchFilters, SearchMode } from '../domain/models';
 import { bodyHeaderRanges, mergeHeaderRanges } from './quote-headers';
 
@@ -11,16 +12,22 @@ export interface BodyPiece {
   header: boolean;
   signature: boolean;
 }
+interface BaseBodyRanges {
+  readonly quotes: readonly number[];
+  readonly headers: readonly number[];
+  readonly urls: readonly number[];
+  readonly noise: readonly number[];
+}
 const cache = new WeakMap<IndexedFieldValue, BodyPiece[]>();
 const matchCache = new WeakMap<IndexedFieldValue, BodyPiece[]>();
+const baseCache = new WeakMap<IndexedFieldValue, BaseBodyRanges>();
 
 // Horizontal rules in Japanese mail clients may contain full-width, box-drawing,
 // or typographic dashes. Match a whole line, keeping offsets in the original text.
 const ruleLine =
   /^[\t \u3000]*((?:>[\t \u3000]*)*)(?:(-{3,5})[\t \u3000]*|(?:[\p{Dash_Punctuation}−=＝ー─━_*＊~〜～][\t \u3000]*){6,})\r?$/gmu;
 
-function hasContactDetails(line: string): boolean {
-  const text = line.normalize('NFKC').trim();
+function hasContactDetails(text: string): boolean {
   return (
     /^(?:tel(?:ephone)?|fax|phone|電話(?:番号)?|携帯(?:電話)?)\s*[.:：]?\s*[+(\d]/iu.test(text) ||
     /^(?:(?:e[-‐‑–]?mail|mail|メール(?:アドレス)?)\s*[:：]?\s*)?<?[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+>?$/iu.test(
@@ -30,7 +37,19 @@ function hasContactDetails(line: string): boolean {
   );
 }
 
-function enclosedContactCard(block: string, depth: number): boolean {
+const corporateForm =
+  /株式会社|有限会社|合同会社|(?:一般|公益)(?:社団|財団)法人|\((?:株|有|一社|公社|一財|公財)\)/u;
+const corporateLine = new RegExp(
+  '^(?:' + corporateForm.source + ')|(?:' + corporateForm.source + ')$',
+  'u',
+);
+
+function signatureLine(line: string): boolean {
+  const text = line.normalize('NFKC').trim();
+  return corporateLine.test(text) || /^https?:\/\/\S+$/iu.test(text) || hasContactDetails(text);
+}
+
+function enclosedContactCard(block: string, depth: number, shortRule: boolean): boolean {
   const lines = block.trim().split(/\r?\n/u, 26);
   if (lines.length >= 26) return false;
   let contact = false;
@@ -41,7 +60,8 @@ function enclosedContactCard(block: string, depth: number): boolean {
     const content = line.slice(prefix.length);
     // A normal paragraph mentioning an address or telephone number stays searchable.
     if (/[。！？]/u.test(content)) return false;
-    contact ||= hasContactDetails(content);
+    const normalized = content.normalize('NFKC').trim();
+    contact ||= hasContactDetails(normalized) || (!shortRule && corporateLine.test(normalized));
   }
   return contact;
 }
@@ -57,7 +77,7 @@ function fencedSignatures(text: string): number[] {
       previous?.depth === depth &&
       previous.shortRule === rule[2] &&
       rule.index - previous.end <= 8192 &&
-      enclosedContactCard(text.slice(previous.end, rule.index), depth)
+      enclosedContactCard(text.slice(previous.end, rule.index), depth, !!rule[2])
     ) {
       ranges.push(previous.start, rule.index + rule[0].length);
     }
@@ -85,16 +105,7 @@ function signatureStart(text: string, blockStart: number, blockEnd: number): num
     .at(-1);
   if (lastRule && lastRule.index !== undefined) {
     const after = lastLines.slice(lastRule.index + lastRule[0].length).trim();
-    if (
-      after &&
-      after
-        .split(/\r?\n/u, 8)
-        .some(
-          (line) =>
-            hasContactDetails(line) || /^(?:株式会社|有限会社|https?:\/\/\S+$)/iu.test(line.trim()),
-        ) &&
-      !/[。！？]/u.test(after)
-    )
+    if (after && after.split(/\r?\n/u, 8).some(signatureLine) && !/[。！？]/u.test(after))
       return blockStart + start + lastRule.index;
   }
   return undefined;
@@ -104,10 +115,8 @@ function urlRanges(text: string): { urls: number[]; noise: number[] } {
   const urls: number[] = [];
   const noise: number[] = [];
   if (!text.includes('://')) return { urls, noise };
-  for (const match of text.matchAll(/https?:\/\/[^\s<>()（）「」『』【】。、！？"'\x60]+/giu)) {
-    const url = match[0],
-      at = match.index;
-    urls.push(at, at + url.length);
+  for (const { text: url, start: at, end } of bodyUrls(text)) {
+    urls.push(at, end);
     const delimiter = url.search(/[?#]/u);
     const path = url.slice(0, delimiter < 0 ? undefined : delimiter);
     const slash = path.indexOf('/', path.indexOf('//') + 2);
@@ -130,44 +139,72 @@ function buildPieces(
   urls: readonly number[],
   noise: readonly number[],
 ): BodyPiece[] {
-  const sets = [quotes, headers, signature, urls, noise];
-  const bounds = [...new Set([0, textLength, ...sets.flat()])].sort((a, b) => a - b);
-  const indices = sets.map(() => 0);
+  const boundSet = new Set<number>([0, textLength]);
+  for (const b of quotes) boundSet.add(b);
+  for (const b of headers) boundSet.add(b);
+  for (const b of signature) boundSet.add(b);
+  for (const b of urls) boundSet.add(b);
+  for (const b of noise) boundSet.add(b);
+  const bounds = [...boundSet].sort((a, b) => a - b);
+  let qi = 0,
+    hi = 0,
+    si = 0,
+    ui = 0,
+    ni = 0;
   const pieces: BodyPiece[] = [];
   for (let i = 1; i < bounds.length; i++) {
     const start = bounds[i - 1],
       end = bounds[i];
     if (start === undefined || end === undefined) continue;
-    const [quote, header, sig, url, noisy] = sets.map((ranges, j) => {
-      let k = indices[j] ?? 0;
-      while (k < ranges.length && (ranges[k + 1] ?? Infinity) <= start) k += 2;
-      indices[j] = k;
-      return (ranges[k] ?? Infinity) <= start;
-    });
+    while (qi < quotes.length && (quotes[qi + 1] ?? Infinity) <= start) qi += 2;
+    while (hi < headers.length && (headers[hi + 1] ?? Infinity) <= start) hi += 2;
+    while (si < signature.length && (signature[si + 1] ?? Infinity) <= start) si += 2;
+    while (ui < urls.length && (urls[ui + 1] ?? Infinity) <= start) ui += 2;
+    while (ni < noise.length && (noise[ni + 1] ?? Infinity) <= start) ni += 2;
+    const quote = (quotes[qi] ?? Infinity) <= start;
+    const header = (headers[hi] ?? Infinity) <= start;
+    const sig = (signature[si] ?? Infinity) <= start;
+    const url = (urls[ui] ?? Infinity) <= start;
+    const noisy = (noise[ni] ?? Infinity) <= start;
     pieces.push({
       start,
       end,
       kind: quote || header ? 'quote' : sig ? 'signature' : url ? 'url' : 'normal',
-      noise: !!noisy,
-      header: !!header,
-      signature: !!sig,
+      noise: noisy,
+      header,
+      signature: sig,
     });
   }
   return pieces;
+}
+
+function quotedLineRanges(text: string): number[] {
+  if (!text.includes('>')) return [];
+  const lines: number[] = [];
+  for (const match of text.matchAll(/^[ \t]*>[^\r\n]*/gmu)) {
+    lines.push(match.index, match.index + match[0].length);
+  }
+  return lines;
+}
+
+function baseBodyRanges(value: IndexedFieldValue): BaseBodyRanges {
+  const cached = baseCache.get(value);
+  if (cached) return cached;
+  const text = value.literalText;
+  const lines = quotedLineRanges(text);
+  const headers = bodyHeaderRanges(value);
+  const quotes = mergeHeaderRanges(value.quoteBodyRanges ?? [], mergeHeaderRanges(headers, lines));
+  const { urls, noise } = urlRanges(text);
+  const result = { quotes, headers, urls, noise };
+  baseCache.set(value, result);
+  return result;
 }
 
 export function bodyRegions(value: IndexedFieldValue): BodyPiece[] {
   const cached = cache.get(value);
   if (cached) return cached;
   const text = value.literalText;
-  const lines = text.includes('>')
-    ? Array.from(text.matchAll(/^[ \t]*>[^\r\n]*/gmu), (m) => [
-        m.index,
-        m.index + m[0].length,
-      ]).flat()
-    : [];
-  const headers = bodyHeaderRanges(value);
-  const quotes = mergeHeaderRanges(value.quoteBodyRanges ?? [], mergeHeaderRanges(headers, lines));
+  const { quotes, headers, urls, noise } = baseBodyRanges(value);
   const enclosed = fencedSignatures(text);
   const boundaries = enclosed.length ? mergeHeaderRanges(quotes, enclosed) : quotes;
   const trailing: number[] = [];
@@ -181,7 +218,6 @@ export function bodyRegions(value: IndexedFieldValue): BodyPiece[] {
     blockStart = boundaries[i + 1] ?? text.length;
   }
   const signature = mergeHeaderRanges(enclosed, trailing);
-  const { urls, noise } = urlRanges(text);
   const pieces = buildPieces(text.length, quotes, headers, signature, urls, noise);
   cache.set(value, pieces);
   return pieces;
@@ -193,17 +229,8 @@ function matchBodyRegions(value: IndexedFieldValue): BodyPiece[] {
   if (full) return full;
   const cached = matchCache.get(value);
   if (cached) return cached;
-  const text = value.literalText;
-  const lines = text.includes('>')
-    ? Array.from(text.matchAll(/^[ \t]*>[^\r\n]*/gmu), (m) => [
-        m.index,
-        m.index + m[0].length,
-      ]).flat()
-    : [];
-  const headers = bodyHeaderRanges(value);
-  const quotes = mergeHeaderRanges(value.quoteBodyRanges ?? [], mergeHeaderRanges(headers, lines));
-  const { urls, noise } = urlRanges(text);
-  const pieces = buildPieces(text.length, quotes, headers, [], urls, noise);
+  const { quotes, headers, urls, noise } = baseBodyRanges(value);
+  const pieces = buildPieces(value.literalText.length, quotes, headers, [], urls, noise);
   matchCache.set(value, pieces);
   return pieces;
 }
@@ -225,6 +252,16 @@ export function allowedPiece(
     !(filters.excludeSignatures && piece.signature) &&
     !(piece.noise && !isUrlTerm(term))
   );
+}
+
+/** Normalizing a visible slice can differ from searching the normalized whole body. */
+export function bodyBoundaryCanChangeText(value: IndexedFieldValue, filters: BodyFilters): boolean {
+  const raw = value.literalText;
+  const canCutInsideLine =
+    value.quoteHeaderRanges?.length ||
+    (filters.excludeQuotes && value.quoteBodyRanges?.length) ||
+    raw.includes('://');
+  return Boolean(canCutInsideLine) && (/[Σ\p{M}]/u.test(raw) || raw.normalize('NFKC') !== raw);
 }
 
 /** Keep adjacent eligible intervals joined, including phrases spanning a URL boundary. */

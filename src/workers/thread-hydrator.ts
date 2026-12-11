@@ -71,18 +71,24 @@ export async function hydrateResultRefs(
       else pending.push({ ref, includeSnippets });
     }
   }
-  for (let start = 0; start < pending.length; start += 100) {
+  for (let start = 0; start < pending.length;) {
     if (cancelled()) return [];
     const batch = pending.slice(start, start + 100);
-    const docs = await reader.getDocuments?.(batch.map(({ ref }) => ref.docId));
+    const docs = await reader.getDocuments?.(
+      batch.map(({ ref }) => ref.docId),
+      true,
+    );
     const byId = new Map(docs?.map((stored) => [stored.document.docId, stored]));
     if (cancelled()) return [];
-    for (const { ref, includeSnippets } of batch) {
+    const count = Math.min(batch.length, docs?.length ?? 0);
+    if (!count) throw new Error('stale_snapshot');
+    for (const { ref, includeSnippets } of batch.slice(0, count)) {
       const stored = byId.get(ref.docId);
       if (!stored || stored.document.docNo !== ref.docNo || stored.document.version !== ref.version)
         throw new Error('stale_snapshot');
       matches.set(ref.docId, makeHit(stored, folderNames, context, includeSnippets));
     }
+    start += count;
   }
   function hitFor(docId: string): SearchHit {
     const hit = matches.get(docId);

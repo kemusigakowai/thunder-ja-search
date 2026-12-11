@@ -21,7 +21,12 @@ import {
 import { RuntimeFailure } from '../shared/runtime-client';
 import type { RuntimeClient } from '../shared/runtime-client';
 import { decodeInitialState } from '../shared/view-models';
-import { renderResultRows, renderSearchForm, selectedFolderKeys } from './search-view';
+import {
+  renderResultRows,
+  renderSearchForm,
+  restoreFilterOption,
+  selectedFolderKeys,
+} from './search-view';
 import { SearchWorkerClient } from './search-worker-client';
 import type { IndexStatus, SearchHit } from '../shared/view-models';
 import type { SearchInput, SearchResponse } from './search-worker-client';
@@ -53,10 +58,14 @@ export class SearchPageController {
   private validating: SearchPageResponse | null = null;
   private readonly prefetch: SearchPrefetch;
   private readonly syncMonitor: SyncStatusMonitor;
+  private statusRequest = 0;
+  private indexInvalidated = false;
   private knownRevision: number | undefined;
   private knownGeneration: number | undefined;
   private draftChanged = false;
   private activeInput: SearchInput | null = null;
+  // The last page stays interactive until the replacement's first rows arrive.
+  private displayedInput: SearchInput | null = null;
   private requestId: string | null = null;
   private resultRevision: number | null = null;
   private cursorRetries = 0;
@@ -193,13 +202,13 @@ export class SearchPageController {
       (id) =>
         this.worker?.previewDocument(
           id,
-          this.activeInput?.text ?? '',
-          this.activeInput?.mode ?? 'normalized',
-          this.activeInput?.filters.targetFields,
-          this.activeInput?.structuredQuery,
-          this.activeInput?.filters,
-          this.activeInput?.romaji,
-          this.activeInput?.useContacts,
+          this.displayedInput?.text ?? '',
+          this.displayedInput?.mode ?? 'normalized',
+          this.displayedInput?.filters.targetFields,
+          this.displayedInput?.structuredQuery,
+          this.displayedInput?.filters,
+          this.displayedInput?.romaji,
+          this.displayedInput?.useContacts,
         ) ?? Promise.resolve(null),
       (id) => runUiOperation(this.opener.open(id), (error) => this.showError(error)),
       this.listeners.signal,
@@ -208,11 +217,13 @@ export class SearchPageController {
       const updates = new BroadcastChannel('thunder-ja-search.custom-aliases');
       updates.onmessage = () => {
         this.prefetch.discard();
-        if (!this.isComposing && !this.draftChanged) this.search(false);
+        if (!this.isComposing && !this.draftChanged) this.search(!this.idle, this.idle);
       };
       const invalidation = new BroadcastChannel('thunder-ja-search.index-invalidation');
       invalidation.onmessage = () => {
+        this.indexInvalidated = true;
         this.cancelRequest();
+        this.pagination.finishLoading();
         this.clearResults();
         runUiOperation(this.refreshStatus(), (error) => this.showError(error));
       };
@@ -269,8 +280,7 @@ export class SearchPageController {
       () => {
         this.isComposing = true;
         if (this.results.getAttribute('aria-busy') === 'true') {
-          this.cancelRequest();
-          this.pagination.finishLoading();
+          this.interruptSearch();
         }
         this.draftChanged = true;
         this.prefetch.discard();
@@ -376,8 +386,9 @@ export class SearchPageController {
       (event) => {
         const selectQuery =
           event.key.toLowerCase() === 'k' &&
-          event.ctrlKey !== event.metaKey &&
-          (event.ctrlKey || this.document.defaultView?.navigator.platform.startsWith('Mac'));
+          (this.document.defaultView?.navigator.platform.startsWith('Mac')
+            ? event.metaKey && !event.ctrlKey
+            : event.ctrlKey && !event.metaKey);
         const focusQuery =
           event.key === '/' && !event.ctrlKey && !event.metaKey && !isTypingTarget(event.target);
         if (
@@ -453,8 +464,7 @@ export class SearchPageController {
       () => {
         this.draftChanged = true;
         if (this.results.getAttribute('aria-busy') === 'true') {
-          this.cancelRequest();
-          this.pagination.finishLoading();
+          this.interruptSearch();
         }
         this.syncClear();
         this.prefetch.discard();
@@ -494,7 +504,7 @@ export class SearchPageController {
       'click',
       () => {
         this.conditions?.clearQuery();
-        this.search(false, true);
+        this.search();
         this.query.focus();
       },
       options,
@@ -502,10 +512,7 @@ export class SearchPageController {
     this.pagination.cancelButton.addEventListener(
       'click',
       () => {
-        this.cancelRequest();
-        this.pagination.finishLoading();
-        this.clearResultActions();
-        this.pagination.showPrevious(this.displayedCount);
+        this.interruptSearch();
         this.notice.textContent = '';
         this.query.focus();
       },
@@ -523,8 +530,7 @@ export class SearchPageController {
   }
 
   private syncClear(): void {
-    requireElement(this.document, 'clear-query', HTMLButtonElement).hidden =
-      !this.query.value && !this.document.querySelector('#query-pills .query-pill');
+    requireElement(this.document, 'clear-query', HTMLButtonElement).hidden = !this.conditions?.text;
   }
 
   private queueSearch(): void {
@@ -548,7 +554,13 @@ export class SearchPageController {
     this.handleResponse(response);
   }
 
-  /** 入力待ちでは通信だけを取り消し、表示済みの件数・結果・案内を保つ。 */
+  private interruptSearch(): void {
+    this.cancelRequest();
+    this.pagination.finishLoading();
+    this.clearResultActions();
+    this.pagination.showPrevious(this.displayedCount);
+  }
+
   private cancelRequest(): void {
     this.prefetch.clearTimer();
     this.pagination.cancelDelay();
@@ -578,6 +590,7 @@ export class SearchPageController {
     this.results.replaceChildren();
     this.displayedHits = [];
     this.displayedCount = 0;
+    this.displayedInput = null;
     this.pagination.clear();
     this.clearResultActions();
     requireElement(this.document, 'search-coverage', HTMLElement).textContent = '';
@@ -666,6 +679,9 @@ export class SearchPageController {
     }
     if (remember && this.conditions?.text.trim()) this.conditions.remember(this.conditions.text);
     this.awaitingFirstRows = true;
+    this.clearResultActions();
+    this.notice.textContent = '';
+    this.pagination.showPrevious(this.displayedCount);
     this.pagination.startLoading(message('searchLoading'), this.displayedCount);
     this.startWorkerSearch();
   }
@@ -862,19 +878,9 @@ export class SearchPageController {
         return;
       }
     }
-    // Keep the last complete page if indexing invalidated this request, or a user
-    // started interacting with a result while the replacement was being fetched.
-    if (
-      silent &&
-      !recovering &&
-      !stale &&
-      !expired &&
-      (response.type !== 'search.page' || this.hasOpenInteraction())
-    ) {
-      if (response.type !== 'search.page') this.pagination.hide();
-      return;
-    }
     if (response.type === 'search.page') {
+      // Do not replace a row under an open menu. Failures must still reach the user.
+      if (silent && !recovering && this.hasOpenInteraction()) return;
       const page = response.page;
       const changedPage = this.pagination.pagePending;
       if (changedPage) this.previewPane?.reset();
@@ -918,19 +924,18 @@ export class SearchPageController {
       if (revisionChanged) this.refreshDuringInitialSync(status);
       return;
     }
-    this.awaitingFirstRows = false;
-    this.pagination.cancelPage();
-    this.pagination.hide();
-    this.pagination.showPrevious(this.displayedCount);
-    requireElement(this.document, 'search-coverage', HTMLElement).textContent = '';
-    if (response.type === 'search.stale') {
-      this.clearResults();
-      this.notice.textContent = message('searchStale');
-    } else if (response.type === 'search.cancelled') {
+    if (response.type === 'search.cancelled') {
+      this.interruptSearch();
       this.notice.textContent = '';
-    } else if (response.type === 'search.failed') {
-      this.showError(new RuntimeFailure(response.code));
+      return;
     }
+    // A failed search may have displayed either the previous page or partial hits.
+    // Retire its request before clearing the selection and any pending preview.
+    this.cancelRequest();
+    this.resultRevision = null;
+    this.clearResults();
+    if (response.type === 'search.stale') this.notice.textContent = message('searchStale');
+    else if (response.type === 'search.failed') this.showError(new RuntimeFailure(response.code));
   }
 
   private displayHits(hits: readonly SearchHit[], silent = false): void {
@@ -978,6 +983,7 @@ export class SearchPageController {
       this.opener.visited,
     );
     this.displayedHits = hits;
+    this.displayedInput = this.activeInput;
     if (silent) {
       this.previewPane?.reconcileSelection(hits);
       if (focusedId && !focused?.isConnected) {
@@ -1010,12 +1016,18 @@ export class SearchPageController {
 
   private async refreshStatus(): Promise<void> {
     // The background checks the address-book permission when it reads the saved preference.
-    const { status, scope, settings } = await this.runtime.request(
-      'app.initialize',
-      { refreshFolders: false },
-      decodeInitialState,
-    );
-    if (this.isDisposed) return;
+    const request = ++this.statusRequest;
+    const initial = await this.runtime
+      .request('app.initialize', { refreshFolders: false }, decodeInitialState)
+      .catch((error: unknown) => {
+        if (!this.isDisposed && request === this.statusRequest) {
+          this.showError(error);
+          this.scheduleStatusPoll(false);
+        }
+        return null;
+      });
+    if (!initial || this.isDisposed || request !== this.statusRequest) return;
+    const { status, scope, settings } = initial;
     if (this.knownRevision !== status.revision) this.prefetch.discard();
     this.knownRevision = status.revision;
     this.failurePopup.update(status);
@@ -1032,14 +1044,13 @@ export class SearchPageController {
               .filter((option) => option.value && !option.dataset.accountScope)
               .map((option) => option.value);
       const selectedFolder = this.folderSelect.value;
+      const account = this.folderSelect.selectedOptions[0]?.dataset.accountScope;
       const previousKeys = effectiveKeys();
       renderSearchForm(this.folderSelect, scope);
-      if (Array.from(this.folderSelect.options).some((o) => o.value === selectedFolder)) {
-        this.folderSelect.value = selectedFolder;
-        hasFilterChanged = JSON.stringify(previousKeys) !== JSON.stringify(effectiveKeys());
-      } else {
-        hasFilterChanged = selectedFolder !== '';
-      }
+      restoreFilterOption(this.folderSelect, selectedFolder, account);
+      hasFilterChanged =
+        (selectedFolder !== '' && !this.folderSelect.value) ||
+        JSON.stringify(previousKeys) !== JSON.stringify(effectiveKeys());
       this.scopeSignature = signature;
     }
     this.idleSummary = this.summary(scope);
@@ -1063,13 +1074,21 @@ export class SearchPageController {
     if (levelChanged) {
       this.places.setContentLevel(this.contentLevel);
     }
-    if (contactsChanged || hasFilterChanged || levelChanged || generationChanged) {
+    if (
+      this.indexInvalidated ||
+      contactsChanged ||
+      hasFilterChanged ||
+      levelChanged ||
+      generationChanged
+    ) {
+      this.indexInvalidated = false;
       // 権限や範囲の変更・索引消去では、以前の範囲で取得した本文を画面に残さない。
       this.clearResults();
-      if (this.draftChanged) {
+      if (this.draftChanged || this.isComposing) {
         this.cancelRequest();
+        this.pagination.finishLoading();
         this.prefetch.discard();
-      } else this.search();
+      } else this.search(!this.idle, this.idle);
     } else if (updated) {
       this.refreshDuringInitialSync(status);
     }

@@ -34,6 +34,20 @@ export function renderSearchForm(
   }
 }
 
+/** Account options may acquire a different DOM value when real folder keys change. */
+export function restoreFilterOption(
+  select: HTMLSelectElement,
+  value: string,
+  account?: string,
+): void {
+  const matching = Array.from(select.options).find((o) =>
+    account !== undefined
+      ? o.dataset.accountScope === account
+      : !o.dataset.accountScope && o.value === value,
+  );
+  select.value = matching?.value ?? select.options[0]?.value ?? '';
+}
+
 export function selectedFolderKeys(select: HTMLSelectElement): string[] {
   if (!select.value) return [];
   const account = select.selectedOptions[0]?.dataset.accountScope;

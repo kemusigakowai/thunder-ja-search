@@ -22,6 +22,10 @@ export class StorageSupervisor {
     return (this.opening = this.launch(false));
   }
 
+  resumeReadingMaintenance() {
+    this.active?.postMessage({ type: 'sqlite.readingMaintenance' });
+  }
+
   async connect(port: MessagePort) {
     if (this.opening) await this.opening;
     if (this.active) this.active.postMessage({ type: 'sqlite.connect' }, [port]);

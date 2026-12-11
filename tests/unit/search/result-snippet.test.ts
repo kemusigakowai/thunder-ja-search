@@ -1,3 +1,5 @@
+import { prepareRelevance } from '../../../src/search/relevance';
+import { parseSearchQuery } from '../../../src/search/query-parser';
 import { prepareHeaderMatches } from '../../../src/search/header-matches';
 import { createDocumentPreview } from '../../../src/search/document-preview';
 import { describe, expect, it } from 'vitest';
@@ -40,6 +42,90 @@ function stored(parts: readonly string[]): StoredDocument {
   };
 }
 describe('matching snippets and source highlights', () => {
+  it('uses the exact registered person for ranking and reading details', () => {
+    const row = stored(['tanaka']);
+    const other = { headerText: '田中', displayName: '田中', address: 'other@example.test' };
+    const target = 'chosen@example.test';
+    const aliases = [{ kind: 'address' as const, target, reading: 'たなか' }];
+    const mail = {
+      ...row,
+      document: {
+        ...row.document,
+        subject: '',
+        fromValues: [other],
+        headerReadings: [{ original: '田中', kana: 'たなか', spans: [] }],
+      },
+    };
+    const withTarget = {
+      ...mail,
+      document: {
+        ...mail.document,
+        toValues: [{ headerText: target, displayName: null, address: target }],
+      },
+    };
+    const roman = parseSearchQuery('tanaka');
+    const kana = parseSearchQuery('読み：たなか');
+    if (!roman.ok || !kana.ok) throw Error('invalid_fixture_query');
+    const score = prepareRelevance(roman.value, 'normalized', [], undefined, true, 0, aliases);
+    expect(score(mail)).toBe(3);
+    expect(score(withTarget)).toBe(11);
+    const result = createResultPresentation(
+      withTarget,
+      kana.value,
+      'kana',
+      other.headerText,
+      [],
+      undefined,
+      true,
+      true,
+      aliases,
+    );
+    expect(result.matchDetails).toEqual(['登録した別名（' + target + '）：たなか']);
+    expect(result.fromHighlights).toEqual([]);
+    expect(result.toHighlights.length).toBeGreaterThan(0);
+  });
+
+  it('scores body matches crossing adjacent regions or a normalization boundary', () => {
+    for (const [body, queryText, range, excludeQuotes] of [
+      ['会議', '本文：会議', [1, 2], false],
+      ['ｶﾞ', '本文：カ', [1, 2], true],
+    ] as const) {
+      const row = stored([body]);
+      const mail = {
+        ...row,
+        content: {
+          ...row.content,
+          values: row.content.values.map((v) => ({ ...v, quoteBodyRanges: range })),
+        },
+      };
+      const query = parseSearchQuery(queryText);
+      if (!query.ok) throw Error('invalid_fixture_query');
+      expect(
+        prepareRelevance(query.value, 'normalized', [], undefined, false, 0, [], undefined, {
+          excludeQuotes,
+        })(mail),
+      ).toBe(3);
+    }
+  });
+
+  it('highlights an older normalized body using the current search mode in the list and preview', () => {
+    const old = stored(['ｶﾞｲﾄﾞ']);
+    const mail = {
+      ...old,
+      content: {
+        ...old.content,
+        values: old.content.values.map((v) => ({ ...v, normalizedText: v.literalText })),
+      },
+    };
+    const query = parseSearchQuery('本文：がいど');
+    if (!query.ok) throw Error('invalid_fixture_query');
+    const range = [{ startUtf16: 0, endUtf16: 5 }];
+    expect(createResultPresentation(mail, query.value, 'kana', '').snippetHighlights).toEqual(
+      range,
+    );
+    expect(createDocumentPreview(mail, query.value, 'kana').ranges).toEqual(range);
+  });
+
   it('does not read the body for list presentation', () => {
     const mail = stored(['本文']);
     const body = mail.content.values[0];

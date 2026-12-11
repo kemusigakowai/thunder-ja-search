@@ -79,6 +79,14 @@
   overflow-wrap: anywhere;
   margin-block-start: 12px;
 }
+.preview-link {
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}
+.preview-link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
 #preview-body .current-match {
   color: var(--mark-current-fg);
   background: var(--mark-current-bg);

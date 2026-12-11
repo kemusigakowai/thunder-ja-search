@@ -79,11 +79,12 @@ describe('OptionsPageController DOM contracts', () => {
     expect(api.requests.some((request) => request.type === 'index.rebuild')).toBe(false);
   });
 
-  it('copies only support fields on explicit click, even without optional runtime APIs', async () => {
+  it('copies only support fields on explicit click, stripping control chars and adding contentLevel', async () => {
     const writeText = vi.fn(async (_text: string) => undefined);
     vi.stubGlobal('navigator', { clipboard: { writeText } });
     await mountOptions('ngram', {
       ...status,
+      contentLevel: 'files',
       documentCount: 7,
       storageBackend: 'indexeddb',
       lastErrorCode: 'Private mailbox name',
@@ -94,7 +95,7 @@ describe('OptionsPageController DOM contracts', () => {
     element('diagnostics-copy', HTMLButtonElement).click();
     await vi.advanceTimersByTimeAsync(0);
     expect(writeText.mock.calls[0]?.[0]).toBe(
-      'Thunder JA Search 12.34.5 / storage: indexeddb / docs: 7 / pending: 0 / failed: 0 / error: unknown',
+      'Thunder JA Search 12.34.5 / storage: indexeddb / level: files / docs: 7 / pending: 0 / failed: 0 / error: unknown',
     );
     expect(element('notice', HTMLElement).textContent).toBe('環境情報をコピーしました。');
     writeText.mockRejectedValueOnce(new Error('private clipboard failure'));
@@ -103,10 +104,56 @@ describe('OptionsPageController DOM contracts', () => {
     expect(element('notice', HTMLElement).textContent).toBe('コピーできませんでした。');
   });
 
-  it('exports diagnostics only after the explicit export click', async () => {
-    await mountOptions('ngram', {
+  it('sanitizes browser and os strings in readApplicationInfo', async () => {
+    const { readApplicationInfo } = await import('../../../src/ui/options/support-environment');
+    const longName = 'Thunderbird\r\n\tCustom\u0000Build ' + 'X'.repeat(150);
+    vi.stubGlobal('messenger', {
+      runtime: {
+        getBrowserInfo: async () => ({ name: longName, version: '140.0\ninjected: fake' }),
+        getPlatformInfo: async () => ({ os: 'linux\r\nsecret' }),
+      },
+    });
+    const info = await readApplicationInfo('0.18.2');
+    expect(info.extensionVersion).toBe('0.18.2');
+    expect(info.browser).not.toMatch(/[\r\n\t\u0000]/u);
+    expect(info.browser?.length).toBeLessThanOrEqual(120);
+    expect(info.browser?.startsWith('Thunderbird Custom Build ')).toBe(true);
+    expect(info.os).toBe('linux secret');
+  });
+
+  it('exports fresh anonymous diagnostics and delays Blob URL revocation', async () => {
+    const { api } = await mountOptions('ngram', {
       ...status,
       storageBackend: 'sqlite',
+      lastErrorCode: 'example@private.invalid',
+    });
+    api.setIndexStatus({
+      ...status,
+      storageBackend: 'sqlite',
+      contentLevel: 'files',
+      fileCoverage: { checked: 4, pending: 2, partial: 1 },
+      documentCount: 10,
+      readyCount: 6,
+      pendingCount: 1,
+      failedCount: 1,
+      encryptedCount: 1,
+      unavailableCount: 1,
+      recheckFailedCount: 2,
+      retryWaitingCount: 3,
+      phase: 'fetching',
+      isRunning: false,
+      isPaused: true,
+      pauseReason: 'error',
+      consecutiveErrors: 2,
+      failedFolders: [
+        {
+          folderKey: 'account://secret@private.invalid/極秘案件',
+          folderName: '極秘案件フォルダー',
+          code: 'folder_scan_failed',
+          failedAtMs: 100,
+        },
+      ],
+      pendingClearBackends: ['indexeddb'],
       lastErrorCode: 'example@private.invalid',
     });
     const createObjectUrl = vi.fn((_blob: Blob | MediaSource) => 'blob:artificial');
@@ -118,24 +165,58 @@ describe('OptionsPageController DOM contracts', () => {
       .mockImplementation(() => undefined);
     expect(click).not.toHaveBeenCalled();
     element('diagnostics-export', HTMLButtonElement).click();
-    // Settings collects counters from open search tabs before downloading the JSON.
-    await vi.advanceTimersByTimeAsync(1800);
+    // With 0 open search tabs, collection finishes right after the 80ms discovery window.
+    await vi.advanceTimersByTimeAsync(100);
     expect(click).toHaveBeenCalledOnce();
     expect(createObjectUrl).toHaveBeenCalledOnce();
+    expect(api.requests.some((request) => request.type === 'index.status')).toBe(true);
     const blob = createObjectUrl.mock.calls[0]?.[0];
     if (!(blob instanceof Blob)) throw Error('missing_diagnostics_blob');
     const output = await blob.text();
     expect(JSON.parse(output).environment).toEqual({
       extensionVersion: '12.34.5',
-      docs: 2,
-      pending: 0,
-      failed: 0,
-      lastErrorCode: 'unknown',
       storageBackend: 'sqlite',
+      contentLevel: 'files',
+      fileCoverage: { checked: 4, pending: 2, partial: 1 },
+      docs: 10,
+      ready: 6,
+      pending: 1,
+      failed: 1,
+      encrypted: 1,
+      unavailable: 1,
+      recheckFailed: 2,
+      retryWaiting: 3,
+      phase: 'fetching',
+      isRunning: false,
+      isPaused: true,
+      pauseReason: 'error',
+      consecutiveErrors: 2,
+      failedFolderCount: 1,
+      pendingClearBackends: ['indexeddb'],
+      lastErrorCode: 'unknown',
     });
     expect(output).not.toContain('example@private.invalid');
+    expect(output).not.toContain('極秘案件');
+    expect(revokeObjectUrl).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(59_000);
+    expect(revokeObjectUrl).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1_000);
     expect(revokeObjectUrl).toHaveBeenCalledWith('blob:artificial');
   });
+
+  it('releases the diagnostics Blob and removes the link when the download fails', async () => {
+    await mountOptions();
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:failed-export');
+    const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {
+      throw Error('download unavailable');
+    });
+    element('diagnostics-export', HTMLButtonElement).click();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(revoke).toHaveBeenCalledWith('blob:failed-export');
+    expect(document.querySelector('a[download]')).toBeNull();
+  });
+
   it('defaults a legacy settings response to text and rejects an invalid strategy', () => {
     expect(decodeSettings({ mode: 'normalized', useContacts: false }).indexStrategy).toBe('text');
     expect(() =>

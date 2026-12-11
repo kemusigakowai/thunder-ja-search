@@ -4,6 +4,7 @@ export const queryPeriods = {
   past30Days: '過去30日',
   thisMonth: '今月',
   lastMonth: '先月',
+  thisYear: '今年',
   lastYear: '昨年',
   thisFiscalYear: '今年度',
   lastFiscalYear: '昨年度',
@@ -39,31 +40,19 @@ function localMidnightMs(year: number, month: number, day: number): number {
 
 /** ISO形式・西暦・和暦の年月日を現地の暦日（00:00）へ変換する。 */
 export function parseDateBoundary(text: string): number | null {
-  const normalized = text.normalize('NFKC');
-  let year: number;
-  let month: number;
-  let day: number;
-
-  const isoOrJp =
-    /^(\d{4})-(\d{2})-(\d{2})$/u.exec(normalized) ??
-    /^(\d{4})年(\d{1,2})月(\d{1,2})日$/u.exec(normalized);
-  if (isoOrJp) {
-    year = Number(isoOrJp[1]);
-    month = Number(isoOrJp[2]);
-    day = Number(isoOrJp[3]);
-  } else {
-    const eraJp = /^(令和|平成|昭和|大正|[RHSTrhst])(元|\d{1,2})年(\d{1,2})月(\d{1,2})日$/u.exec(
+  const normalized = text
+    .normalize('NFKC')
+    .replace(/^(\d{4})([-/])(\d{1,2})\2(\d{1,2})$/u, '$1年$3月$4日')
+    .replace(/^([RHSTrhst]\d{1,2})([-./])(\d{1,2})\2(\d{1,2})$/u, '$1年$3月$4日');
+  const match =
+    /^(?:(\d{4})|(令和|平成|昭和|大正|[RHSTrhst])(元|\d{1,2}))年(\d{1,2})月(\d{1,2})日$/u.exec(
       normalized,
     );
-    const eraShort = /^([RHSTrhst])(\d{1,2})[-.](\d{1,2})[-.](\d{1,2})$/u.exec(normalized);
-    const match = eraJp ?? eraShort;
-    if (!match) return null;
-    const resolved = eraToGregorianYear(match[1] ?? '', match[2] ?? '');
-    if (resolved === null) return null;
-    year = resolved;
-    month = Number(match[3]);
-    day = Number(match[4]);
-  }
+  if (!match) return null;
+  const year = match[1] ? Number(match[1]) : eraToGregorianYear(match[2] ?? '', match[3] ?? '');
+  if (year === null) return null;
+  const month = Number(match[4]);
+  const day = Number(match[5]);
 
   const date = new Date(localMidnightMs(year, month, day));
   if (date.getFullYear() !== year || date.getMonth() + 1 !== month || date.getDate() !== day) {
@@ -90,6 +79,8 @@ export function periodBounds(value: string, now: Date): readonly [number, number
       return [localMidnightMs(year, month, 1), localMidnightMs(year, month + 1, 1)];
     case queryPeriods.lastMonth:
       return [localMidnightMs(year, month - 1, 1), localMidnightMs(year, month, 1)];
+    case queryPeriods.thisYear:
+      return [localMidnightMs(year, 1, 1), localMidnightMs(year + 1, 1, 1)];
     case queryPeriods.lastYear:
       return [localMidnightMs(year - 1, 1, 1), localMidnightMs(year, 1, 1)];
     case queryPeriods.thisFiscalYear:
@@ -104,7 +95,7 @@ export function periodBounds(value: string, now: Date): readonly [number, number
       ];
   }
 
-  const ym = /^(\d{4})-(\d{2})$/u.exec(text) ?? /^(\d{4})年(\d{1,2})月$/u.exec(text);
+  const ym = /^(\d{4})[-/](\d{1,2})$/u.exec(text) ?? /^(\d{4})年(\d{1,2})月$/u.exec(text);
   if (ym) {
     const y = Number(ym[1]);
     const m = Number(ym[2]);
@@ -112,7 +103,7 @@ export function periodBounds(value: string, now: Date): readonly [number, number
   }
   const eraYm =
     /^(令和|平成|昭和|大正|[RHSTrhst])(元|\d{1,2})年(\d{1,2})月$/u.exec(text) ??
-    /^([RHSTrhst])(\d{1,2})[-.](\d{1,2})$/u.exec(text);
+    /^([RHSTrhst])(\d{1,2})[-./](\d{1,2})$/u.exec(text);
   if (eraYm) {
     const y = eraToGregorianYear(eraYm[1] ?? '', eraYm[2] ?? '');
     const m = Number(eraYm[3]);

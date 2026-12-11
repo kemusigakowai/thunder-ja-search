@@ -38,10 +38,11 @@ describe('parseSearchQuery', () => {
         toExclusiveMs: new Date(2027, 0, 1).getTime(),
       },
     });
-    expect(parseSearchQuery('日付：２０２６年２月２９日')).toMatchObject({
-      ok: false,
-      error: { code: 'invalid_date' },
-    });
+    for (const invalid of ['日付：２０２６年２月２９日', '日付：2026-12/11', '開始日：2026/2/29'])
+      expect(parseSearchQuery(invalid)).toMatchObject({
+        ok: false,
+        error: { code: 'invalid_date' },
+      });
   });
 
   it('splits on half-width and full-width whitespace outside quotes', () => {

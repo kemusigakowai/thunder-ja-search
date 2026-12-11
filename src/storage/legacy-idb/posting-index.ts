@@ -1,13 +1,13 @@
 import { POSTING_SHARD_SIZE } from '../../domain/limits.js';
 import { EMPTY_FILTERS, INITIAL_META } from '../../domain/models.js';
-import { matchHeaderFilters } from '../../search/document-matcher.js';
-import { lookupPostingKeys, normalizeText } from '../../search/text-normalizer.js';
+import { matchHeaderFilters, termSearchesField } from '../../search/document-matcher.js';
+import { bodyIndexNeedle, lookupPostingKeys } from '../../search/text-normalizer.js';
 import {
   documentPostingGrams,
   independentIndexText,
   literalQuotedKey,
 } from '../../search/document-posting-grams.js';
-import { prepareQuery } from '../../search/prepared-query.js';
+import { prepareQuery, type PreparedTerm } from '../../search/prepared-query.js';
 import { lookupGrams, lookupPriority } from '../../search/gram-generator.js';
 import { readHeaderContents } from '../header-contents';
 import { requestValue, transactionDone } from '../index-database.js';
@@ -27,7 +27,6 @@ import type {
   ParsedQuery,
   SearchFilters,
   SearchMode,
-  SearchTerm,
   StoredDocument,
 } from '../../domain/models.js';
 
@@ -198,19 +197,23 @@ interface LookupTerm {
   readonly spellings: readonly SpellingGrams[];
 }
 
-function seedText(term: SearchTerm, mode: SearchMode): string {
-  // UTF-16単位の最終照合では、単独サロゲートが他のコードポイントの一部に一致し得る。
-  if (term.excluded || term.field === 'reading' || /[\uD800-\uDFFF]/u.test(term.text)) return '';
-  return mode === 'literal' ? independentIndexText(term.text) : normalizeText(term.text, mode);
+function seedNeedles(term: PreparedTerm, mode: SearchMode, targets: SearchFilters['targetFields']) {
+  if (term.excluded || term.field === 'reading' || /[\uD800-\uDFFF]/u.test(term.text)) return [];
+  if (mode === 'literal') return [independentIndexText(term.text)];
+  return termSearchesField(term, 'body', targets)
+    ? term.needles.map(bodyIndexNeedle)
+    : term.needles;
 }
 
-function lookupTerms(query: ParsedQuery, mode: SearchMode): LookupTerm[] {
+function lookupTerms(
+  query: ParsedQuery,
+  mode: SearchMode,
+  targets: SearchFilters['targetFields'],
+): LookupTerm[] {
   return prepareQuery(query, mode)
     .flatMap((term, index) => {
-      if (term.excluded || term.field === 'reading' || /[\uD800-\uDFFF]/u.test(term.text))
-        return [];
-      const needles = mode === 'literal' ? [independentIndexText(term.text)] : term.needles;
-      if (needles.some((needle) => !needle)) return [];
+      const needles = seedNeedles(term, mode, targets);
+      if (!needles.length || needles.some((needle) => !needle)) return [];
       const maxGrams = Math.floor(64 / needles.length);
       const spellings = needles.map((needle) =>
         lookupGrams(needle)
@@ -236,8 +239,15 @@ function lookupTerms(query: ParsedQuery, mode: SearchMode): LookupTerm[] {
     .sort((left, right) => left.priority - right.priority || right.length - left.length);
 }
 
-export function hasPostingSeed(query: ParsedQuery, mode: SearchMode): boolean {
-  return query.terms.some((term) => seedText(term, mode).length > 0);
+export function hasPostingSeed(
+  query: ParsedQuery,
+  mode: SearchMode,
+  targets?: SearchFilters['targetFields'],
+): boolean {
+  return prepareQuery(query, mode).some((term) => {
+    const needles = seedNeedles(term, mode, targets);
+    return needles.length > 0 && needles.every(Boolean);
+  });
 }
 
 // Only retain sizes seen by the first shard. Dense bitmaps rank behind sparse postings
@@ -380,13 +390,14 @@ export async function* candidateNumbers(
   query: ParsedQuery,
   mode: SearchMode,
   aliases: AliasCandidates = new Map(),
+  targets?: SearchFilters['targetFields'],
 ): AsyncGenerator<readonly number[]> {
   const metaTx = db.transaction('meta');
   const metaDone = transactionDone(metaTx);
   const rawMeta: unknown = await requestValue(metaTx.objectStore('meta').get('index'));
   const meta = decodeIndexMeta(rawMeta);
   await metaDone;
-  let terms = lookupTerms(query, mode);
+  let terms = lookupTerms(query, mode, targets);
   const count = meta.nextDocNo - 1;
   const shardCount = Math.ceil(count / POSTING_SHARD_SIZE);
   if (!terms.length) {
@@ -490,7 +501,7 @@ export async function* iterateCandidates(
   const done = transactionDone(tx);
   const meta = decodeIndexMeta(await requestValue(tx.objectStore('meta').get('index')));
   await done;
-  for await (const numbers of candidateNumbers(db, query, mode)) {
+  for await (const numbers of candidateNumbers(db, query, mode, undefined, filters.targetFields)) {
     if (numbers.length === 0) yield [];
     for (let i = 0; i < numbers.length; i += READ_BATCH_SIZE)
       yield await readCandidateBatch(

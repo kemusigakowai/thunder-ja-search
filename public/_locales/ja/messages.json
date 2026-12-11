@@ -269,6 +269,12 @@
   "working": {
     "message": "処理中…"
   },
+  "errorSearch": {
+    "message": "検索に失敗しました。もう一度検索してください。"
+  },
+  "errorReadingDictionary": {
+    "message": "読み辞書を読み込めませんでした。もう一度検索してください。繰り返す場合は検索タブを開き直してください。"
+  },
   "errorGeneric": {
     "message": "操作を完了できませんでした。設定画面で状態を確認し、再試行してください。"
   },
@@ -526,6 +532,9 @@
   },
   "periodLastMonth": {
     "message": "先月"
+  },
+  "periodThisYear": {
+    "message": "今年"
   },
   "periodLastYear": {
     "message": "昨年"
@@ -875,6 +884,9 @@
   "previewLoading": {
     "message": "本文を読み込み中…"
   },
+  "previewOpenLinkFailed": {
+    "message": "リンクを既定のブラウザーで開けませんでした。"
+  },
   "previewFetchFailed": {
     "message": "本文を取得できません。「別タブで開く」からメールを確認してください。"
   },
@@ -1017,7 +1029,7 @@
     "message": "Enter で選択中のメールを別タブで開きます。"
   },
   "keyboardMatch": {
-    "message": "F3 または N で本文の次の一致へ、Shift+F3 または Shift+N で前の一致へ移動します。"
+    "message": "プレビュー表示中は F3 で次の一致、Shift+F3 で前の一致へ移動します。結果一覧・プレビュー内では N / Shift+N も使えます。"
   },
   "keyboardEscape": {
     "message": "Esc で一時表示を閉じます。広い画面ではプレビューから結果一覧へ、結果一覧から検索欄へ戻ります。"

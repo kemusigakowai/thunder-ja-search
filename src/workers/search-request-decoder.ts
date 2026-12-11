@@ -26,7 +26,11 @@ export interface SearchWorkerReader {
     folderKeys: readonly string[],
     snapshot: IndexMeta,
   ): Promise<readonly DocumentRecord[]>;
-  getDocuments?(docIds: readonly string[]): Promise<readonly StoredDocument[]>;
+  // With allowPartial, the reader may stop after an ordered prefix.
+  getDocuments?(
+    docIds: readonly string[],
+    allowPartial?: boolean,
+  ): Promise<readonly StoredDocument[]>;
   iterateRanked(
     query: ParsedQuery,
     mode: SearchMode,

@@ -1,4 +1,4 @@
-import { parseDateBoundary, queryPeriods } from '../../search/date-boundary';
+import { parseDateBoundary, periodBounds, queryPeriods } from '../../search/date-boundary';
 import { isQueryPrefix, parseSearchQuery } from '../../search/query-parser';
 import { message, requireElement } from '../shared/dom';
 
@@ -218,6 +218,7 @@ export class QueryTools {
     if (!this.builder.open || this.source === this.fullText()) return;
     this.source = this.fullText();
     this.spans.clear();
+    this.builder.querySelector('option[data-typed-period]')?.remove();
     for (const control of this.fields) control.value = '';
     parseSearchQuery(this.source, (start, end, prefix, raw) => {
       const control = this.fields.find((c) => c.dataset.condition === prefix);
@@ -227,6 +228,17 @@ export class QueryTools {
         const ms = parseDateBoundary(raw);
         if (ms === null) return;
         value = localDateString(new Date(ms));
+      }
+      if (prefix === 'period' && control instanceof HTMLSelectElement) {
+        if (
+          !Array.from(control.options).some((option) => option.value === value) &&
+          periodBounds(value, new Date())
+        ) {
+          const option = this.doc.createElement('option');
+          option.value = option.textContent = value;
+          option.dataset.typedPeriod = '';
+          control.append(option);
+        }
       }
       control.value = value;
       if (control.value === value) this.spans.set(control, { start, end, initial: value });

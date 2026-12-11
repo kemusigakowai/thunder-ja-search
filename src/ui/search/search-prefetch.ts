@@ -1,3 +1,4 @@
+import { parseSearchQuery, parseStructuredQuery } from '../../search/query-parser';
 import { SearchWorkerClient } from './search-worker-client';
 import type { SearchInput, SearchResponse } from './search-worker-client';
 
@@ -104,8 +105,12 @@ export class SearchPrefetch {
   }
 
   private signature(input: SearchInput, scopeSignature: string): string {
+    const query = input.structuredQuery
+      ? parseStructuredQuery(input.structuredQuery)
+      : parseSearchQuery(input.text);
     return JSON.stringify({
       ...input,
+      dateBounds: query.ok ? [query.value.fromInclusiveMs, query.value.toExclusiveMs] : null,
       text: input.structuredQuery ? undefined : input.text,
       scope: scopeSignature,
     });

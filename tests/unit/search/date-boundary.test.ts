@@ -8,6 +8,8 @@ describe('parseDateBoundary', () => {
     expect(parseDateBoundary('令和8年12月1日')).toBe(new Date(2026, 11, 1).getTime());
     expect(parseDateBoundary('令和元年5月1日')).toBe(new Date(2019, 4, 1).getTime());
     expect(parseDateBoundary('平成31年4月30日')).toBe(new Date(2019, 3, 30).getTime());
+    for (const value of ['2026/12/1', '2026-12-1', 'R8/12/1'])
+      expect(parseDateBoundary(value)).toBe(+new Date(2026, 11, 1));
     expect(parseDateBoundary('R8-12-01')).toBe(new Date(2026, 11, 1).getTime());
     expect(parseDateBoundary('Ｒ８．１２．１')).toBe(new Date(2026, 11, 1).getTime());
   });
@@ -22,16 +24,24 @@ describe('parseDateBoundary', () => {
     expect(parseDateBoundary('0050-01-01')).toBe(+new Date('0050-01-01T00:00:00'));
   });
 
-  it.each(['2026-02-30', '2026-2-03', '2026/02/03', '平成32年1月1日', '令和0年1月1日', ''])(
-    'rejects %j',
-    (value) => {
-      expect(parseDateBoundary(value)).toBeNull();
-    },
-  );
+  it.each([
+    '2026-02-30',
+    '2026-12/11',
+    '2026/2/29',
+    'R8/3-1',
+    '平成32年1月1日',
+    '令和0年1月1日',
+    '',
+  ])('rejects %j', (value) => {
+    expect(parseDateBoundary(value)).toBeNull();
+  });
 });
 
 it('resolves relative local dates, Japanese eras, and fiscal years', () => {
   const now = new Date(2025, 0, 3, 19); // 2025-01-03 (FY2024)
+  expect(periodBounds('今年', now)).toEqual([+new Date(2025, 0, 1), +new Date(2026, 0, 1)]);
+  for (const value of ['2026/3', '2026/03', 'R8/3'])
+    expect(periodBounds(value, now)).toEqual([+new Date(2026, 2, 1), +new Date(2026, 3, 1)]);
   expect(periodBounds('先月', now)).toEqual([+new Date(2024, 11, 1), +new Date(2025, 0, 1)]);
   expect(periodBounds('過去30日', now)).toEqual([+new Date(2024, 11, 5), +new Date(2025, 0, 4)]);
   expect(periodBounds('過去7日', now)).toEqual([+new Date(2024, 11, 28), +new Date(2025, 0, 4)]);

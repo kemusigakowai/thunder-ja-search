@@ -1,4 +1,5 @@
 import { clearedIndexErrors } from '../domain/index-recovery';
+import { performanceRecorder } from '../diagnostics/performance-recorder';
 import { callSqlite } from './sqlite/sqlite-client';
 import type { PrimaryCommand } from './sqlite/sqlite-primary-command';
 import { aliasChannelName } from './custom-alias-store';
@@ -55,18 +56,23 @@ export class IndexMutationWriter {
     const allowed = currentIds ? await currentIds() : undefined;
     if (signal?.aborted) return new Set();
     const valid = allowed ? rows.filter(({ item }) => allowed.has(item.document.docId)) : rows;
-    const saved =
-      kind === 'headers'
-        ? await this.direct<string[]>({
-            type: 'headers',
-            rows: valid,
-            ...(scopeRevision !== undefined ? { scope: scopeRevision } : {}),
-          })
-        : await this.direct<string[]>({
-            type: 'bodies',
-            rows: (valid as readonly BodyWrite[]).map(({ item, job }) => ({ item, job })),
-            now,
-          });
+    if (!valid.length) return new Set();
+    const saved = await performanceRecorder.measure(
+      'storage.commit',
+      () =>
+        kind === 'headers'
+          ? this.direct<string[]>({
+              type: 'headers',
+              rows: valid,
+              ...(scopeRevision !== undefined ? { scope: scopeRevision } : {}),
+            })
+          : this.direct<string[]>({
+              type: 'bodies',
+              rows: (valid as readonly BodyWrite[]).map(({ item, job }) => ({ item, job })),
+              now,
+            }),
+      valid.length,
+    );
     return new Set(saved);
   }
   useIndexedDb() {

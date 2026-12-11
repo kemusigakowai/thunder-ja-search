@@ -25,7 +25,7 @@ export type PrimaryReadRequest =
       generation: number;
       revision: number;
     }
-  | { op: 'primaryRead'; action: 'byIds'; ids: readonly string[] }
+  | { op: 'primaryRead'; action: 'byIds'; ids: readonly string[]; allowPartial?: boolean }
   | { op: 'primaryRead'; action: 'hasFingerprint'; folderKey: string; fingerprint: string };
 
 function scopeFor(primary: SqlitePrimary, writable: boolean) {
@@ -127,7 +127,7 @@ export function handlePrimaryRead(
             )))
       )
         return null;
-      const rows = store.rowsByDocIds(request.ids, !writable);
+      const rows = store.rowsByDocIds(request.ids, !writable, request.allowPartial === true);
       if (writable) return rows;
       const level = primary.readMeta().contentLevel;
       return rows.map((row) => limitStoredContent(row, level));
@@ -223,8 +223,10 @@ export function handleSqliteQuery(
   return {
     epoch: snapshot.generation,
     seq: snapshot.revision,
-    ids: store.candidates(
-      rebuilding ? { ...selection, folders, terms: [], termGroups: [] } : { ...selection, folders },
+    ...store.selectCandidates(
+      rebuilding
+        ? { ...selection, folders, terms: [], termGroups: [], bodySpellings: [] }
+        : { ...selection, folders },
     ),
   };
 }

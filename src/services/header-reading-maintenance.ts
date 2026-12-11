@@ -4,7 +4,7 @@ import { runIndexWork } from './index-worker-client';
 
 /** Compute only distinct subject/display-name strings, outside the database transaction. */
 export async function prepareHeaderReadings(
-  documents: readonly DocumentRecord[],
+  documents: readonly Pick<DocumentRecord, 'docId' | 'subject' | 'fromValues' | 'toValues'>[],
   signal?: AbortSignal,
 ) {
   const result = new Map<string, readonly HeaderReading[]>();

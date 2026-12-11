@@ -5,7 +5,7 @@ import {
   type FolderChoice,
 } from '../../domain/models';
 import { readIndexMeta, requestValue, withWriteTransaction } from '../index-database';
-import { clearReadingIndex } from '../header-reading-index';
+import { clearReadingIndex, ensureIndexedDbReadingVersion } from '../header-reading-index';
 
 // The OPFS and IDB commits cannot be atomic. Until SQLite confirms the change,
 // recovery may use only the intersection of the previous and requested scopes.
@@ -64,6 +64,7 @@ export async function resumeIndexedDb(db: IDBDatabase, failure?: string) {
       return;
     }
     if (!(await requestValue(store.get('sqlitePrimary')))) {
+      await ensureIndexedDbReadingVersion(tx);
       if (failure) store.put({ ...old, ...stopped, revision: old.revision + 1 }, 'index');
       return;
     }

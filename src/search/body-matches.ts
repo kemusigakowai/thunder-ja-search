@@ -6,7 +6,8 @@ import {
   eligibleBody,
   type BodyFilters,
 } from './body-regions';
-import { findHighlightRanges } from './highlight-ranges';
+import { findHighlightRanges, highlightNormalized } from './highlight-ranges';
+import { foldKana, foldStoredVariants, NORMALIZATION_VERSION } from './text-normalizer';
 
 export interface BodyTerm {
   text: string;
@@ -21,6 +22,7 @@ export function bodyMatches(
   mode: SearchMode,
   filters: BodyFilters,
   limit: number,
+  normalizationVersion: number,
 ) {
   const pieces = bodyRegions(value);
   let best: BodyMatch | undefined;
@@ -52,16 +54,34 @@ export function bodyMatches(
       }
       onlySignature &&= !!inside && piece.kind === 'signature';
     };
+    let fullNormalized: string | undefined;
     let index = 0;
     for (const span of eligibleBody(value, sample, mode, filters)) {
-      const hits = findHighlightRanges(
-        value.literalText.slice(span.start, span.end),
-        needles,
-        mode,
-        Infinity,
-        true,
-        limit + 1,
-      );
+      const hits =
+        normalizationVersion === NORMALIZATION_VERSION &&
+        span.start === 0 &&
+        span.end === value.literalText.length &&
+        mode !== 'literal'
+          ? highlightNormalized(
+              value.literalText,
+              (fullNormalized ??=
+                mode === 'kana'
+                  ? foldKana(foldStoredVariants(value.normalizedText))
+                  : foldStoredVariants(value.normalizedText)),
+              needles,
+              mode,
+              Infinity,
+              true,
+              limit + 1,
+            )
+          : findHighlightRanges(
+              value.literalText.slice(span.start, span.end),
+              needles,
+              mode,
+              Infinity,
+              true,
+              limit + 1,
+            );
       for (const hit of hits) {
         const range = {
           startUtf16: span.start + hit.startUtf16,

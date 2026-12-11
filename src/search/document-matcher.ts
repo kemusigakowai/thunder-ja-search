@@ -7,13 +7,19 @@ import {
 import { matchesRomajiHeader, prepareRomajiTerm } from './romaji';
 import { headerReadings } from './readings';
 import { ADDITIONAL_GROUPS } from './kanji-variants';
-import { eligibleBody, isUrlTerm, type BodyFilters } from './body-regions';
+import {
+  bodyBoundaryCanChangeText,
+  eligibleBody,
+  isUrlTerm,
+  type BodyFilters,
+} from './body-regions';
 import { includesNeedle, prepareQuery, termNeedles } from './prepared-query.js';
 import {
   NORMALIZATION_VERSION,
   normalizeForIndex,
   foldKana,
   foldStoredVariants,
+  stableBodyNeedle,
   normalizeText,
 } from './text-normalizer.js';
 import type {
@@ -206,6 +212,7 @@ export function prepareContentMatcher(
 ): (stored: StoredDocument) => boolean {
   const terms = prepareQuery(query, mode).map((term) => ({
     ...term,
+    stableNeedles: term.needles.every(stableBodyNeedle),
     aliases: matchingAliases(term, mode, romaji, aliases),
     exactAddressAlias: selectsAddressAlias(term, mode, romaji, aliases),
     reading: romaji ? prepareRomajiTerm(term, mode, targets) : null,
@@ -249,40 +256,61 @@ export function prepareContentMatcher(
     const headerFirst = values.filter((v) => v.field !== 'body' && v.field !== 'file');
     const content = values.filter((v) => v.field === 'body' || v.field === 'file');
     const caches = [
-      new Map<IndexedFieldValue, readonly string[]>(),
-      new Map<IndexedFieldValue, readonly string[]>(),
+      new Map<IndexedFieldValue, readonly string[] | null>(),
+      new Map<IndexedFieldValue, readonly string[] | null>(),
     ] as const;
     const fold = (normalized: string): string => {
       const text = foldScripts ? foldKana(normalized) : normalized;
       return foldVariants ? foldStoredVariants(text) : text;
     };
-    const strings = (v: IndexedFieldValue, term: string): readonly string[] => {
-      const cache = caches[isUrlTerm(term) ? 1 : 0];
-      const cached = cache.get(v);
-      if (cached) return cached;
-      let parts: readonly string[];
-      if (mode === 'literal') parts = [v.literalText];
-      else {
-        const body =
-          v.field === 'body'
-            ? eligibleBody(v, term, mode, filters).map((s) => v.literalText.slice(s.start, s.end))
-            : null;
-        if (body && !(body.length === 1 && body[0] === v.literalText)) {
-          parts = body.map((piece) => fold(normalizeForIndex(piece)));
-        } else {
-          parts = rankedValues
-            ? [rankedValues.text(v)]
-            : [
-                fold(
-                  stored.content.normalizationVersion === NORMALIZATION_VERSION
-                    ? v.normalizedText
-                    : normalizeForIndex(v.literalText),
-                ),
-              ];
-        }
+    const fullTexts = new Map<IndexedFieldValue, string>();
+    const fullText = (v: IndexedFieldValue) => {
+      if (rankedValues) return rankedValues.text(v);
+      let text = fullTexts.get(v);
+      if (text === undefined) {
+        text = fold(
+          stored.content.normalizationVersion === NORMALIZATION_VERSION
+            ? v.normalizedText
+            : normalizeForIndex(v.literalText),
+        );
+        fullTexts.set(v, text);
       }
-      cache.set(v, parts);
-      return parts;
+      return text;
+    };
+    const unstable = new Map<IndexedFieldValue, boolean>();
+    const boundaryCanChangeText = (v: IndexedFieldValue) => {
+      let result = unstable.get(v);
+      if (result === undefined) {
+        result = bodyBoundaryCanChangeText(v, filters);
+        unstable.set(v, result);
+      }
+      return result;
+    };
+    const matchesValue = (v: IndexedFieldValue, term: (typeof terms)[number]): boolean => {
+      if (!termSearchesField(term, v.field, targets)) return false;
+      if (mode === 'literal') return includesNeedle(v.literalText, term.needles);
+      const fullMatch = includesNeedle(fullText(v), term.needles);
+      if (v.field !== 'body') return fullMatch;
+      if (!fullMatch && (term.stableNeedles || !boundaryCanChangeText(v))) return false;
+      const cache = caches[isUrlTerm(term.text) ? 1 : 0];
+      let parts = cache.get(v);
+      if (parts === null) return fullMatch;
+      if (!parts) {
+        const ranges = eligibleBody(v, term.text, mode, filters);
+        if (
+          ranges.length === 1 &&
+          ranges[0]?.start === 0 &&
+          ranges[0].end === v.literalText.length
+        ) {
+          cache.set(v, null);
+          return fullMatch;
+        }
+        parts = ranges.map(({ start, end }) =>
+          fold(normalizeForIndex(v.literalText.slice(start, end))),
+        );
+        cache.set(v, parts);
+      }
+      return parts.some((text) => includesNeedle(text, term.needles));
     };
     const matchesTerm = (term: (typeof terms)[number]): boolean => {
       if (term.aliases.some((alias) => aliasFields(stored.document, term, targets, alias).length))
@@ -290,10 +318,8 @@ export function prepareContentMatcher(
       if (term.field === 'reading')
         return (
           !term.aliases.length ||
-          headerReadings(stored.document).some(
-            (value) =>
-              (!term.exactAddressAlias || value.original === stored.document.subject) &&
-              value.reading.includes(normalizeText(term.text, 'kana')),
+          headerReadings(stored.document, term.exactAddressAlias).some((value) =>
+            value.reading.includes(normalizeText(term.text, 'kana')),
           )
         );
       if (
@@ -306,9 +332,7 @@ export function prepareContentMatcher(
           (box) => box.address !== null && normalizeText(box.address, mode) === term.needle,
         );
       }
-      const includes = (v: IndexedFieldValue) =>
-        termSearchesField(term, v.field, targets) &&
-        strings(v, term.text).some((text) => includesNeedle(text, term.needles));
+      const includes = (v: IndexedFieldValue) => matchesValue(v, term);
       if (headerFirst.some(includes) || content.some(includes)) return true;
       if (
         contactNames.size === 0 ||

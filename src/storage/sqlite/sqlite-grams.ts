@@ -1,4 +1,4 @@
-import { MAX_VARIANT_EXPANSIONS } from '../../domain/limits';
+import { MAX_QUERY_TERM_COUNT, MAX_VARIANT_EXPANSIONS } from '../../domain/limits';
 import { prepareQuery } from '../../search/prepared-query';
 import { prepareRomajiTerm } from '../../search/romaji';
 import type {
@@ -8,11 +8,12 @@ import type {
   SearchMode,
   StoredDocument,
 } from '../../domain/models';
-import { getSearchValues } from '../../search/document-matcher';
+import { getSearchValues, termSearchesField } from '../../search/document-matcher';
 import type { SqliteIndex } from './sqlite-index';
 import {
   foldKana,
   foldStoredVariants,
+  bodyIndexNeedle,
   normalizeText,
   NORMALIZATION_VERSION,
 } from '../../search/text-normalizer';
@@ -98,30 +99,33 @@ export function prepareSqliteSeed(
   targets: SearchFilters['targetFields'],
   contacts: readonly ContactRecord[],
   romaji = false,
+  fullQuery = query,
 ) {
+  let virtual = fullQuery.terms.length !== query.terms.length;
   const required = new Set<string>();
   const alternatives: string[][][] = [];
   for (const term of prepareQuery(query, mode)) {
+    if (term.excluded || term.field === 'reading') continue;
     if (
-      term.excluded ||
-      term.field === 'reading' ||
-      (romaji && prepareRomajiTerm(term, mode, targets))
-    )
-      continue;
-    if (
-      (term.field === null ||
+      (romaji && prepareRomajiTerm(term, mode, targets)) ||
+      ((term.field === null ||
         term.field === 'person' ||
         term.field === 'from' ||
         term.field === 'to') &&
-      contacts.some((contact) =>
-        contact.names.some((name) => {
-          const text = normalizeText(name, mode);
-          return term.needles.some((needle) => text.includes(needle));
-        }),
-      )
-    )
+        contacts.some((contact) =>
+          contact.names.some((name) => {
+            const text = normalizeText(name, mode);
+            return term.needles.some((needle) => text.includes(needle));
+          }),
+        ))
+    ) {
+      virtual = true;
       continue;
-    const spellings = term.needles.map((needle) => sqliteTermTokens(needle, mode));
+    }
+    const body = termSearchesField(term, 'body', targets);
+    const spellings = term.needles.map((needle) =>
+      sqliteTermTokens(body && mode !== 'literal' ? bodyIndexNeedle(needle) : needle, mode),
+    );
     // An unseedable spelling can still match, so do not require this term in MATCH.
     if (spellings.some((tokens) => !tokens.length)) continue;
     if (spellings.length === 1) {
@@ -142,7 +146,52 @@ export function prepareSqliteSeed(
     termGroups.push(group);
     for (const tokens of group) remaining -= tokens.length;
   }
-  return { terms, termGroups };
+  const bodySpellings = virtual ? prepareBodySpellings(fullQuery, mode, targets) : undefined;
+  return { terms, termGroups, ...(bodySpellings ? { bodySpellings } : {}) };
+}
+
+// Any positive term can match in a body while the others match headers. Keep
+// every spelling in the union, including terms removed from the candidate seed.
+function prepareBodySpellings(
+  query: ParsedQuery,
+  mode: SearchMode,
+  targets: SearchFilters['targetFields'],
+) {
+  const terms = prepareQuery(query, mode).filter((term) =>
+    (['body', 'attachment', 'file'] as const).some((field) =>
+      termSearchesField(term, field, targets),
+    ),
+  );
+  if (!terms.length || terms.some((term) => term.excluded)) return undefined;
+  // A body region may end inside a normalization sequence. For such spellings
+  // keep a stable run, or fetch the body if there is none.
+  const spellings = terms.flatMap((term) =>
+    term.needles.map((needle) =>
+      sqliteTermTokens(
+        mode !== 'literal' && termSearchesField(term, 'body', targets)
+          ? bodyIndexNeedle(needle)
+          : needle,
+        mode,
+      ),
+    ),
+  );
+  if (!spellings.length || spellings.some((tokens) => !tokens.length)) return undefined;
+  const limit = Math.max(1, Math.floor(maxMatchTokens / spellings.length));
+  return spellings.map((tokens) => prioritizeSqliteTokens(tokens, limit));
+}
+
+export function sqliteBodyExpression(spellings: readonly (readonly string[])[]): string {
+  if (!Array.isArray(spellings) || spellings.length > MAX_QUERY_TERM_COUNT * MAX_VARIANT_EXPANSIONS)
+    throw new Error('invalid_search_tokens');
+  const budget = Math.max(maxMatchTokens, spellings.length);
+  let count = 0;
+  return spellings
+    .map((tokens: readonly string[]) => {
+      if (!Array.isArray(tokens) || !tokens.length || (count += tokens.length) > budget)
+        throw new Error('invalid_search_tokens');
+      return '(' + sqliteMatchExpression(tokens) + ')';
+    })
+    .join(' OR ');
 }
 
 export function sqliteMatchExpression(

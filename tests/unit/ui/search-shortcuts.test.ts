@@ -2,6 +2,7 @@
 // @vitest-environment-options {"settings":{"enableJavaScriptEvaluation":false,"disableJavaScriptFileLoading":true,"disableCSSFileLoading":true,"handleDisabledFileLoadingAsSuccess":true}}
 import { readFileSync } from 'node:fs';
 import { afterEach, expect, it, vi } from 'vitest';
+import { cleanupControllers, mountSearch } from './controller-harness';
 import { localizePage } from '../../../src/ui/shared/dom';
 import { localized } from './localized';
 import { SearchConditions } from '../../../src/ui/search/search-conditions';
@@ -205,3 +206,54 @@ it('builds fiscal-year and Japanese era period queries from the condition builde
   expect(conditions.render().parsed.ok).toBe(true);
   expect(search).toHaveBeenCalledTimes(1);
 });
+
+it.each(['今年', '2026/3', 'Ｒ８／３', '令和8年度'])(
+  'edits the typed period %s in place',
+  (value) => {
+    const { query, conditions } = mount();
+    query.value = '件名:会議 期間:' + value;
+    const builder = element<HTMLDetailsElement>('#condition-builder');
+    builder.open = true;
+    builder.dispatchEvent(new Event('toggle'));
+    const period = element<HTMLSelectElement>('[data-condition="period"]');
+    expect(period.value).toBe(value);
+    expect(period.selectedOptions[0]?.textContent).toBe(value);
+    period.value = '昨年';
+    element<HTMLButtonElement>('#build-add').click();
+    expect(conditions.text).toBe('件名：会議 期間：昨年');
+  },
+);
+
+it.each(['MacIntel', 'Win32'])(
+  'uses the platform search modifier and allows slash on non-text controls on %s',
+  async (platform) => {
+    try {
+      await mountSearch(false);
+      const os = vi.spyOn(window.navigator, 'platform', 'get').mockReturnValue(platform);
+      try {
+        const query = element<HTMLInputElement>('#query');
+        const box = element<HTMLInputElement>('#use-romaji');
+        const press = (key: string, options: KeyboardEventInit = {}) => {
+          box.focus();
+          const event = new KeyboardEvent('keydown', {
+            key,
+            bubbles: true,
+            cancelable: true,
+            ...options,
+          });
+          box.dispatchEvent(event);
+          return event.defaultPrevented;
+        };
+        expect(press('k', { ctrlKey: true })).toBe(platform === 'Win32');
+        expect(press('k', { metaKey: true })).toBe(platform === 'MacIntel');
+        expect(press('k', { metaKey: true, ctrlKey: true })).toBe(false);
+        expect(press('/')).toBe(true);
+        expect(document.activeElement).toBe(query);
+      } finally {
+        os.mockRestore();
+      }
+    } finally {
+      cleanupControllers();
+    }
+  },
+);

@@ -16,7 +16,8 @@ import {
   decodeFolder,
   decodeMeta,
 } from '../record-decoders';
-import { reusableReadings } from '../header-reading-index';
+import { READING_DICTIONARY_VERSION } from '../../search/readings';
+import { mergeHeaderReadings } from '../header-reading-index';
 import type { SqliteIndex } from './sqlite-index';
 import type { HeaderWrite, BodyWrite } from '../legacy-idb/document-writer';
 import type { PrimaryCommand } from './sqlite-primary-command';
@@ -71,6 +72,11 @@ export class SqlitePrimary {
     this.index.setMeta('epoch', meta.generation);
     this.index.setMeta('seq', meta.revision);
   }
+  /** Runs in the same SQLite transaction as the header and cursor updates. */
+  advanceReadingRevision() {
+    const meta = this.readMeta();
+    this.writeMeta({ ...meta, revision: meta.revision + 1 });
+  }
   initialize(meta: IndexMeta, folders: FolderRecord[], jobs: IndexJob[], aliases: CustomAlias[]) {
     this.index.database.transaction(() => {
       this.writeMeta({
@@ -111,6 +117,7 @@ export class SqlitePrimary {
     const oldRows = new Map(this.index.rowsByDocIds(ids).map((row) => [row.document.docId, row]));
     const changes: { id: number; row: StoredDocument }[] = [];
     const saved: string[] = [];
+    let firstStale = Infinity;
     let orderChanged = false,
       next = meta.nextDocNo;
     const selected = new Set(
@@ -163,15 +170,12 @@ export class SqlitePrimary {
         document = { ...document, hasAttachments: old.document.hasAttachments };
       }
       ({ document, content } = limitStoredContent({ document, content }, meta.contentLevel));
-      const { headerReadings: incoming, ...header } = document;
-      const readings =
-        reusableReadings(document, old?.document.headerReadings) ??
-        reusableReadings(document, incoming);
       document = {
-        ...header,
-        ...(readings ? { headerReadings: readings } : {}),
+        ...mergeHeaderReadings(document, old?.document),
         syncState: documentSyncState(content),
       };
+      if (document.headerReadingVersion !== READING_DICTIONARY_VERSION)
+        firstStale = Math.min(firstStale, document.docNo);
       changes.push({ id: document.docNo, row: { document, content } });
       orderChanged ||= !old || old.document.sentAtMs !== document.sentAtMs;
       next = Math.max(next, document.docNo + 1);
@@ -192,6 +196,10 @@ export class SqlitePrimary {
       }
     }
     if (changes.length) {
+      if (Number.isFinite(firstStale)) {
+        const cursor = this.index.meta('readingCursor');
+        if (cursor < 0 || cursor >= firstStale) this.index.setMeta('readingCursor', firstStale - 1);
+      }
       this.index.apply(changes, undefined, meta.isRunning && meta.contentLevel !== 'headers');
       this.writeMeta({
         ...meta,

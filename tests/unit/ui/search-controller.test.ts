@@ -192,6 +192,65 @@ describe('SearchPageController DOM contracts', () => {
     window.localStorage.removeItem('thunder-ja-search.result-view');
   });
 
+  it('refreshes the active search once after scope invalidation and ignores an older status reply', async () => {
+    let invalidate: (() => void) | undefined;
+    vi.stubGlobal(
+      'BroadcastChannel',
+      class {
+        onmessage?: () => void;
+        constructor(name: string) {
+          if (name.endsWith('index-invalidation')) invalidate = () => this.onmessage?.();
+        }
+        close() {}
+      },
+    );
+    const { worker, api, controller } = await mountSearch();
+    const folder = element('filter-folder', HTMLSelectElement);
+    folder.value = 'test-folder';
+    folder.dispatchEvent(new Event('change'));
+    const oldSearch = worker.currentRequestId();
+    worker.respond(oldSearch, { ...page(), total: 51 });
+    expect(element('pagination', HTMLElement).hidden).toBe(false);
+    const send = vi.mocked(messenger.runtime.sendMessage);
+    const original = send.getMockImplementation();
+    if (!original || !invalidate) throw Error('missing_test_fixture');
+    let release!: () => void;
+    const wait = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    send.mockImplementationOnce(async (message) => {
+      const old = await original(message);
+      await wait;
+      return old;
+    });
+    await vi.advanceTimersByTimeAsync(10000);
+    api.setFolders(
+      ['test-folder', 'additional'].map((folderKey) => ({
+        folderKey,
+        accountName: '仕事',
+        name: folderKey,
+        isSelected: true,
+      })),
+    );
+    invalidate();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(element('pagination', HTMLElement).hidden).toBe(true);
+    expect(worker.currentRequestId()).not.toBe(oldSearch);
+    worker.respond(worker.currentRequestId(), page('fresh'));
+    release();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(Array.from(folder.options).some((o) => o.value === 'additional')).toBe(true);
+    expect(document.querySelector('.result-row')?.getAttribute('data-doc-id')).toBe('fresh');
+    invalidate();
+    await vi.advanceTimersByTimeAsync(0);
+    const calls = send.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(send.mock.calls.length).toBe(calls + 1);
+    controller.dispose();
+    await vi.advanceTimersByTimeAsync(20000);
+    expect(send.mock.calls.length).toBe(calls + 1);
+  });
+
   it('discards displayed matches when the worker invalidates their scope or contacts', async () => {
     const { worker } = await mountSearch();
     const requestId = worker.currentRequestId();
@@ -512,6 +571,28 @@ describe('SearchPageController DOM contracts', () => {
     expect(element('sync-notice', HTMLElement).textContent).toContain('メールの更新に失敗');
     expect(element('sync-settings', HTMLAnchorElement).hash).toBe('#index-settings');
     expect(element('notice', HTMLElement).textContent).toBe('一致するメールはありません。');
+  });
+
+  it('preserves the selected account when a newly selected folder has its former option value', async () => {
+    const { worker, api } = await mountSearch();
+    const folder = {
+      folderKey: 'inbox',
+      accountId: 'work',
+      accountName: '仕事',
+      name: '受信',
+      isSelected: true,
+    };
+    api.setFolders([folder]);
+    await vi.advanceTimersByTimeAsync(10000);
+    const select = element('filter-folder', HTMLSelectElement);
+    select.value = 'account:work';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    api.setFolders([folder, { ...folder, folderKey: 'account:work', name: 'その他' }]);
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(select.selectedOptions[0]?.dataset.accountScope).toBe('work');
+    expect(worker.starts().at(-1)?.payload).toMatchObject({
+      filters: { folderKeys: ['inbox', 'account:work'] },
+    });
   });
 
   it('refreshes folder choices after a rename and replaces an invalid filter with the current scope', async () => {
@@ -881,6 +962,161 @@ describe('stable result updates', () => {
       status: { ...status, revision },
     });
   }
+
+  it('previews retained rows using their own conditions until the replacement arrives', async () => {
+    const { worker } = await mountSearch(false, { ...status, isRunning: true });
+    const query = element('query', HTMLInputElement);
+    const submit = element('search-button', HTMLButtonElement);
+    query.value = 'Alpha';
+    submit.click();
+    complete(worker, 'alpha');
+    query.value = 'Bravo';
+    submit.click();
+    document.querySelector<HTMLButtonElement>('.result-open')?.click();
+    expect(worker.messages.at(-1)?.payload).toMatchObject({ docId: 'alpha', query: 'Alpha' });
+    complete(worker, 'bravo');
+    expect(element('preview-open', HTMLButtonElement).disabled).toBe(true);
+    document.querySelector<HTMLButtonElement>('.result-open')?.click();
+    expect(worker.messages.at(-1)?.payload).toMatchObject({ docId: 'bravo', query: 'Bravo' });
+  });
+
+  it('removes the previous mail and preview on dictionary failure, then shows the new match reason on retry', async () => {
+    const { worker } = await mountSearch(false);
+    const query = element('query', HTMLInputElement);
+    const submit = element('search-button', HTMLButtonElement);
+    query.value = 'Alpha';
+    submit.click();
+    const alpha = worker.currentRequestId();
+    worker.respond(alpha, {
+      ...page(),
+      total: 1,
+      hits: [{ ...page().hits[0], docId: 'alpha', subject: 'PostgreSQL Alpha' }],
+    });
+    document.querySelector<HTMLButtonElement>('.result-open')?.click();
+    expect(element('preview-title', HTMLElement).textContent).toBe('PostgreSQL Alpha');
+    query.value = '読み：れいわ 読み：しはらい';
+    submit.click();
+    const failed = worker.currentRequestId();
+    worker.dispatchEvent(
+      new MessageEvent('message', {
+        data: {
+          version: 1,
+          requestId: failed,
+          type: 'search.failed',
+          payload: { code: 'reading_dictionary_unavailable' },
+        },
+      }),
+    );
+    worker.respond(alpha, page('obsolete'));
+    worker.respond(failed, page('late'));
+    expect(element('results', HTMLElement).childElementCount).toBe(0);
+    expect(element('result-count', HTMLElement).textContent).toBe('');
+    expect(element('preview-open', HTMLButtonElement).disabled).toBe(true);
+    expect(element('preview-title', HTMLElement).textContent).not.toContain('Alpha');
+    expect(element('notice', HTMLElement).textContent).toContain('読み辞書');
+    submit.click();
+    const reason = '推定読み（令和 支払い）：れいわ しはらい';
+    worker.respond(worker.currentRequestId(), {
+      ...page(),
+      total: 1,
+      hits: [{ ...page().hits[0], docId: 'bravo', subject: '令和 支払い', matchDetails: [reason] }],
+    });
+    expect(document.querySelector('.result-row')?.getAttribute('data-doc-id')).toBe('bravo');
+    expect(document.querySelector('.result-match')?.textContent).toBe(reason);
+    expect(element('result-count', HTMLElement).textContent).toBe('1件');
+    expect(element('notice', HTMLElement).textContent).toBe('');
+  });
+
+  it.each(['refresh', 'queued page', 'partial results'])(
+    'reports a failure during %s without keeping a successful count',
+    async (phase) => {
+      const running = { ...status, revision: 1, isRunning: true };
+      const { worker } = await mountSearch(true, running);
+      const send = (type: string, payload: unknown) =>
+        worker.dispatchEvent(
+          new MessageEvent('message', {
+            data: { version: 1, requestId: worker.currentRequestId(), type, payload },
+          }),
+        );
+      if (phase === 'partial results') {
+        send('search.preview', { hits: page('partial').hits, foundCount: 1 });
+      } else {
+        worker.respond(worker.currentRequestId(), {
+          ...page('old'),
+          total: 51,
+          snapshotRevision: 1,
+        });
+        running.revision++;
+        await vi.advanceTimersByTimeAsync(2000);
+        expect(worker.starts()).toHaveLength(2);
+        if (phase === 'queued page')
+          document.querySelector<HTMLButtonElement>('#pagination button[data-page="1"]')?.click();
+      }
+      expect(document.querySelector('.result-row')).not.toBeNull();
+      send('search.failed', { code: 'search_failed' });
+      expect(element('notice', HTMLElement).textContent).toContain('検索に失敗');
+      expect(element('result-count', HTMLElement).textContent).toBe('');
+      expect(element('pagination', HTMLElement).hidden).toBe(true);
+      expect(element('results', HTMLElement).childElementCount).toBe(0);
+      expect(element('results', HTMLElement).getAttribute('aria-busy')).toBe('false');
+      await vi.advanceTimersByTimeAsync(6000);
+      expect(element('notice', HTMLElement).textContent).toContain('検索に失敗');
+    },
+  );
+
+  it('relabels retained rows and retires unavailable page controls when typing interrupts a page load', async () => {
+    const { worker } = await mountSearch();
+    const requestId = worker.currentRequestId();
+    worker.respond(requestId, { ...page('alpha'), total: 51 });
+    document.querySelector<HTMLButtonElement>('#pagination button[data-page="1"]')?.click();
+    await vi.advanceTimersByTimeAsync(250);
+    const query = element('query', HTMLInputElement);
+    query.value = 'Bravo';
+    query.dispatchEvent(new Event('input'));
+    worker.respond(requestId, { ...page('late'), total: 51, pageIndex: 1 });
+    expect(document.querySelector('.result-row')?.getAttribute('data-doc-id')).toBe('alpha');
+    expect(element('result-count', HTMLElement).textContent).toBe(
+      localized('previousResultCount', '1'),
+    );
+    expect(element('pagination', HTMLElement).hidden).toBe(true);
+  });
+
+  it('keeps searching the selected folder and flags after clearing the search words', async () => {
+    const { worker } = await mountSearch(false);
+    element('filter-folder', HTMLSelectElement).value = 'test-folder';
+    element('filter-read', HTMLSelectElement).value = 'false';
+    element('filter-flagged', HTMLSelectElement).value = 'true';
+    element('query', HTMLInputElement).value = '件名：資料';
+    element('search-button', HTMLButtonElement).click();
+    const clear = element('clear-query', HTMLButtonElement);
+    const old = worker.currentRequestId();
+    clear.click();
+    expect(worker.currentRequestId()).not.toBe(old);
+    expect(worker.starts().at(-1)?.payload).toMatchObject({
+      text: '',
+      filters: { folderKeys: ['test-folder'], isRead: false, isFlagged: true },
+    });
+    expect(clear.hidden).toBe(true);
+    worker.respond(worker.currentRequestId(), page('filtered'));
+    expect(document.querySelector('.result-row')?.getAttribute('data-doc-id')).toBe('filtered');
+  });
+
+  it.each([
+    ['期間：今日', 2],
+    ['期間：今月', 1],
+  ])('checks the resolved dates for %s before promoting a prefetch', async (text, starts) => {
+    const { worker } = await mountSearch(false);
+    vi.setSystemTime(new Date(2026, 11, 10, 23, 59, 50));
+    const query = element('query', HTMLInputElement);
+    query.value = text;
+    query.dispatchEvent(new Event('input', { bubbles: true }));
+    await vi.advanceTimersByTimeAsync(300);
+    expect(worker.starts()).toHaveLength(1);
+    worker.respond(worker.currentRequestId(), page('prefetched'));
+    vi.setSystemTime(new Date(2026, 11, 11, 0, 0, 1));
+    element('search-button', HTMLButtonElement).click();
+    expect(worker.starts()).toHaveLength(starts);
+  });
 
   it('clears the draft and confirmed query, cancels a prefetch and restores focus', async () => {
     const { worker } = await mountSearch(false);

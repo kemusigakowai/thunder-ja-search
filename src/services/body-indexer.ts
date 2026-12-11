@@ -6,7 +6,6 @@ import type {
   ThreadHeaders,
 } from '../domain/models';
 import { runIndexWork } from './index-worker-client';
-import type { IndexResults } from '../workers/index-work';
 import { NORMALIZATION_VERSION, normalizeForIndex } from '../search/text-normalizer';
 import { fingerprint } from '../thunderbird/thunderbird-gateway';
 import { performanceRecorder } from '../diagnostics/performance-recorder';
@@ -53,6 +52,15 @@ export function headerValues(document: DocumentRecord): readonly IndexedFieldVal
 export class BodyIndexer {
   constructor(private readonly diagnostics: BodyIndexDiagnostics = performanceRecorder) {}
 
+  private async measure<T>(stage: BodyIndexStage, operation: () => Promise<T>): Promise<T> {
+    const start = performance.now();
+    try {
+      return await operation();
+    } finally {
+      this.diagnostics.record?.(stage, performance.now() - start);
+    }
+  }
+
   async fetch(
     apiMessageId: number,
     document: DocumentRecord,
@@ -69,61 +77,45 @@ export class BodyIndexer {
     const throwIfAborted = (): void => {
       if (signal?.aborted) throw new Error('body_fetch_cancelled');
     };
-    try {
+    let errorCode = 'get_full_failed';
+    const readMime = async () => {
       throwIfAborted();
-      const getFullStarted = performance.now();
-      let mime: Awaited<ReturnType<typeof messenger.messages.getFull>>;
-      try {
-        mime = await messenger.messages.getFull(apiMessageId, {
+      errorCode = 'get_full_failed';
+      const mime = await this.measure('message.get-full', () =>
+        messenger.messages.getFull(apiMessageId, {
           decrypt: false,
           decodeContent: true,
           decodeHeaders: true,
-        });
-      } finally {
-        this.diagnostics.record?.('message.get-full', performance.now() - getFullStarted);
-      }
+        }),
+      );
       throwIfAborted();
-      let extracted: IndexResults['mime'];
-      const extractStarted = performance.now();
-      try {
-        extracted = await runIndexWork({ type: 'mime', mime }, signal);
-        if (!extracted.isEncrypted && !extracted.hasAttachments && extracted.emptyBody) {
-          throwIfAborted();
-          mime = await messenger.messages.getFull(apiMessageId, {
-            decrypt: false,
-            decodeContent: true,
-            decodeHeaders: true,
-          });
-          throwIfAborted();
-          extracted = await runIndexWork({ type: 'mime', mime }, signal);
-          if (
-            !extracted.isEncrypted &&
-            !extracted.hasAttachments &&
-            extracted.emptyBody &&
-            mime.contentType === 'message/rfc822' &&
-            (document.headerMessageId || document.subject || document.fromValues.length) &&
-            !['message-id', 'subject', 'from'].some((key) => mime.headers?.[key]?.length)
-          ) {
-            return {
-              ...base,
-              values: headerValues(document),
-              bodyFingerprint: null,
-              bodyState: { kind: 'unavailable', checkedAtMs: Date.now() },
-            };
-          }
+      errorCode = 'mime_extract_failed';
+      const extracted = await this.measure('body.extract', () =>
+        runIndexWork({ type: 'mime', mime }, signal),
+      );
+      throwIfAborted();
+      return { mime, extracted };
+    };
+    try {
+      let { mime, extracted } = await readMime();
+      if (!extracted.isEncrypted && !extracted.hasAttachments && extracted.emptyBody) {
+        ({ mime, extracted } = await readMime());
+        if (
+          !extracted.isEncrypted &&
+          !extracted.hasAttachments &&
+          extracted.emptyBody &&
+          mime.contentType === 'message/rfc822' &&
+          (document.headerMessageId || document.subject || document.fromValues.length) &&
+          !['message-id', 'subject', 'from'].some((key) => mime.headers?.[key]?.length)
+        ) {
+          return {
+            ...base,
+            values: headerValues(document),
+            bodyFingerprint: null,
+            bodyState: { kind: 'unavailable', checkedAtMs: Date.now() },
+          };
         }
-      } catch (error) {
-        throwIfAborted();
-        if (error instanceof Error && error.message === 'body_fetch_cancelled') throw error;
-        this.diagnostics.record?.('body.extract', performance.now() - extractStarted);
-        return {
-          ...base,
-          values: headerValues(document),
-          bodyState: { kind: 'failed', errorCode: 'mime_extract_failed', checkedAtMs: Date.now() },
-          bodyFingerprint: null,
-        };
       }
-      this.diagnostics.record?.('body.extract', performance.now() - extractStarted);
       const threadHeaders = readThreadHeaders(mime, document);
       if (extracted.isEncrypted)
         return {
@@ -134,12 +126,18 @@ export class BodyIndexer {
           bodyFingerprint: null,
         };
       const values = [...headerValues(document), ...extracted.values];
-      const normalizeStarted = performance.now();
       throwIfAborted();
-      const files =
-        includeFiles && extracted.hasAttachments
-          ? await extractAttachmentTexts(mime, apiMessageId, signal)
-          : { texts: [], skipped: 0, transientFailures: 0 };
+      let files: Awaited<ReturnType<typeof extractAttachmentTexts>> = {
+        texts: [],
+        skipped: 0,
+        transientFailures: 0,
+      };
+      if (includeFiles && extracted.hasAttachments) {
+        errorCode = 'attachment_fetch_failed';
+        files = await this.measure('body.normalize', () =>
+          extractAttachmentTexts(mime, apiMessageId, signal),
+        );
+      }
       for (const [index, file] of files.texts.entries()) {
         values.push({
           field: 'file',
@@ -149,7 +147,6 @@ export class BodyIndexer {
           normalizedText: file.normalizedText,
         });
       }
-      this.diagnostics.record?.('body.normalize', performance.now() - normalizeStarted);
       throwIfAborted();
       if (files.transientFailures > 0) {
         return {
@@ -180,7 +177,7 @@ export class BodyIndexer {
       return {
         ...base,
         values: headerValues(document),
-        bodyState: { kind: 'failed', errorCode: 'get_full_failed', checkedAtMs: Date.now() },
+        bodyState: { kind: 'failed', errorCode, checkedAtMs: Date.now() },
         bodyFingerprint: null,
       };
     }

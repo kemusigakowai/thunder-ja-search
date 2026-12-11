@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Thunder JA Search",
   "description": "日本語の部分一致と表記ゆれに対応したThunderbirdメール検索",
-  "version": "0.18.1",
+  "version": "0.18.2",
   "default_locale": "ja",
   "browser_specific_settings": {
     "gecko": {
@@ -21,7 +21,7 @@
   "commands": {
     "search-current-folder": {
       "suggested_key": { "default": "Alt+Shift+J" },
-      "description": "表示中のフォルダーを日本語検索"
+      "description": "日本語検索を開く（メール一覧では表示中のフォルダー）"
     }
   },
   "action": {

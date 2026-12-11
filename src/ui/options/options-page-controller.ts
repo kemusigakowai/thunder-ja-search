@@ -462,25 +462,32 @@ export class OptionsPageController {
   }
 
   private async exportDiagnostics(): Promise<void> {
-    const [background, searchPages] = await Promise.all([
+    const [background, searchPages, status] = await Promise.all([
       this.runtime.request('diagnostics.read', {}, decodeDiagnostics),
-      collectSearchDiagnostics(),
+      collectSearchDiagnostics(this.listeners.signal),
+      this.runtime.request('index.status', statusOptions, decodeIndexStatus),
     ]);
-    if (this.isDisposed || !this.application || !this.status) return;
+    if (this.isDisposed || !this.application) return;
     const snapshot = {
       ...background,
       searchPages,
-      environment: supportEnvironment(this.application, this.status),
+      environment: supportEnvironment(this.application, status),
     };
     const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const link = this.document.createElement('a');
     link.href = url;
     link.download = 'thunder-ja-search-diagnostics.json';
-    this.document.body.append(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 0);
+    try {
+      this.document.body.append(link);
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (error) {
+      URL.revokeObjectURL(url);
+      throw error;
+    } finally {
+      link.remove();
+    }
   }
 
   private setIndexButtons(): void {

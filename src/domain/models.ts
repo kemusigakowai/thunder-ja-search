@@ -92,6 +92,7 @@ export interface ThreadHeaders {
 }
 
 export interface DocumentRecord extends Partial<ThreadHeaders> {
+  readonly headerReadingVersion?: number;
   readonly headerReadings?: readonly HeaderReading[];
   readonly syncState?: DocumentSyncState;
   readonly docId: string;
@@ -137,6 +138,8 @@ export interface IndexedTextRecord {
   readonly bodyFingerprint: string | null;
 }
 export interface StoredDocument {
+  /** Search projection; the stored body can still supply a visible snippet. */
+  readonly bodyOmitted?: true;
   readonly document: DocumentRecord;
   readonly content: IndexedTextRecord;
 }

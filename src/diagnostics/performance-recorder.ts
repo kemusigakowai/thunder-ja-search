@@ -55,10 +55,19 @@ interface MutableStats {
   minMs: number | null;
   maxMs: number | null;
   samples: number[];
+  nextSample: number;
 }
 
 function createStats(): MutableStats {
-  return { count: 0, totalMs: 0, totalItems: 0, minMs: null, maxMs: null, samples: [] };
+  return {
+    count: 0,
+    totalMs: 0,
+    totalItems: 0,
+    minMs: null,
+    maxMs: null,
+    samples: [],
+    nextSample: 0,
+  };
 }
 
 function isStage(value: unknown): value is PerformanceStage {
@@ -92,8 +101,8 @@ export class PerformanceRecorder {
     current.totalItems = Math.min(MAX_COUNT, current.totalItems + items);
     current.minMs = current.minMs === null ? durationMs : Math.min(current.minMs, durationMs);
     current.maxMs = current.maxMs === null ? durationMs : Math.max(current.maxMs, durationMs);
-    if (current.samples.length < MAX_SAMPLES) current.samples.push(durationMs);
-    else current.samples[current.count % MAX_SAMPLES] = durationMs;
+    current.samples[current.nextSample] = durationMs;
+    current.nextSample = (current.nextSample + 1) % MAX_SAMPLES;
   }
 
   async measure<T>(

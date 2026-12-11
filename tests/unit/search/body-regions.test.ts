@@ -113,3 +113,51 @@ describe('body-regions fast paths and filtering', () => {
     expect(pieces.some((p) => p.kind === 'signature')).toBe(true);
   });
 });
+
+it.each([
+  'サンプル株式会社',
+  '〇〇合同会社',
+  '㈱サンプル',
+  'サンプル（有）',
+  '（一社）サンプル',
+  'サンプル公益財団法人',
+])('recognizes a trailing corporate signature for %s', (company) => {
+  const text = 'この件を確認しました。\n━━━━━━\n' + company + '\n山田';
+  expect(
+    joinSpans(
+      text,
+      eligibleBody(bodyValue(text), company, 'normalized', { excludeSignatures: true }),
+    ),
+  ).toBe('この件を確認しました。\n');
+});
+
+it('keeps Japanese prose after a URL query searchable on cold and cached paths', () => {
+  const text = 'https://example.com/path_(資料)?id=123をご確認ください。';
+  const value = bodyValue(text);
+  for (const filters of [{}, { excludeSignatures: true }, {}]) {
+    const visible = joinSpans(text, eligibleBody(value, '確認', 'normalized', filters));
+    expect(visible).toContain('をご確認ください');
+    expect(visible).not.toContain('123');
+  }
+  expect(joinSpans(text, eligibleBody(value, '?id=123', 'normalized', {}))).toBe(text);
+  const international = bodyValue('https://例え.test/path?tracking=abc');
+  expect(
+    joinSpans(international.literalText, eligibleBody(international, 'tracking', 'normalized', {})),
+  ).not.toContain('tracking');
+});
+
+it.each(['', '> ', '> > '])(
+  'excludes a ruled company signature at quote depth %j and keeps the following paragraph',
+  (prefix) => {
+    const card = ['━━━━━━', 'サンプル（株）', '営業部', '━━━━━━']
+      .map((line) => prefix + line)
+      .join('\n');
+    const text = 'ご案内です。\n' + card + '\n次の議題です。';
+    const visible = joinSpans(
+      text,
+      eligibleBody(bodyValue(text), '営業部', 'normalized', { excludeSignatures: true }),
+    );
+    expect(visible).not.toContain('営業部');
+    expect(visible).toContain('次の議題です。');
+  },
+);

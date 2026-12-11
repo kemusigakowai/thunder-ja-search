@@ -1,7 +1,6 @@
 import 'fake-indexeddb/auto';
 import { IndexDatabase } from '../../../src/storage/index-database';
 import { IndexedDbIndexReader } from '../../../src/storage/legacy-idb/indexed-db-index-reader';
-import { readingsChannelName } from '../../../src/storage/wait-header-readings';
 import { IndexMutationWriter } from '../../../src/storage/index-mutation-writer';
 import { SearchWorkerHost } from '../../../src/workers/search-worker-host';
 import { prepareHeaderReadings } from '../../../src/services/header-reading-maintenance';
@@ -56,16 +55,6 @@ async function fixture() {
   await writer.replaceScope([{ folderKey: 'a', accountName: 'A', name: 'A', isSelected: true }]);
   await writer.setIndexStrategy('ngram');
   await writer.rebuildPostings();
-  // Stand in for the background writer that normally upgrades legacy headers
-  // when the search worker encounters one outside its initial snapshot.
-  const maintenance = new BroadcastChannel(readingsChannelName);
-  maintenance.onmessage = ({ data }) => {
-    if (typeof data?.request !== 'string') return;
-    void writer.backfillHeaderReadings(1).then(
-      () => maintenance.postMessage({ reply: data.request, ok: true }),
-      () => maintenance.postMessage({ reply: data.request, ok: false }),
-    );
-  };
   let result: SearchPage | undefined;
   const host = new SearchWorkerHost(
     reader,
@@ -97,7 +86,6 @@ async function fixture() {
       return result as SearchPage | undefined;
     },
     close() {
-      maintenance.close();
       host.dispose();
       db.close();
     },
@@ -174,6 +162,7 @@ it('resumes interrupted batches, recognizes compatibility symbols and preserves 
       yield* ranked(...args);
     });
     expect(await index.search('読み：へい')).toMatchObject({ total: 1, hits: [{ docId: '3' }] });
+    expect((await index.reader.getDocument('3'))?.document.headerReadings).toBeUndefined();
     await index.writer.upsert(item(2, '㍿'));
     expect(await index.search('kabushiki')).toMatchObject({
       total: 1,
@@ -195,3 +184,43 @@ it('resumes interrupted batches, recognizes compatibility symbols and preserves 
     index.close();
   }
 });
+
+it.each(['reading-dictionary.tsv', '../reading-dictionary.tsv'])(
+  'retries the packaged TSV at %s when offline worker fetch fails',
+  async (path) => {
+    vi.resetModules();
+    const { loadReadings } = await import('../../../src/workers/reading-dictionary');
+    const { calculateDocumentReadings } = await import('../../../src/search/readings');
+    const fetch = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('NetworkError'));
+    const open = vi.fn();
+    let status = 404;
+    vi.stubGlobal(
+      'XMLHttpRequest',
+      class {
+        open = open;
+        overrideMimeType = vi.fn();
+        onload?: () => void;
+        status = status;
+        responseText = '令和\tれいわ\n支払\tしはらい\n';
+        send() {
+          queueMicrotask(() => this.onload?.());
+        }
+      },
+    );
+    try {
+      const doc = item(1, '令和 支払').document;
+      await expect(loadReadings(path)).rejects.toThrow('reading_dictionary_unavailable');
+      expect(() => calculateDocumentReadings(doc)).toThrow();
+      status = 200;
+      await Promise.all([loadReadings(path), loadReadings(path)]);
+      expect(open.mock.calls).toEqual([
+        ['GET', path],
+        ['GET', path],
+      ]);
+      expect(calculateDocumentReadings(doc).headerReadings[0]?.kana).toBe('れいわ しはらい');
+    } finally {
+      fetch.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  },
+);

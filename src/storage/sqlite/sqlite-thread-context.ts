@@ -96,7 +96,7 @@ export function threadContextHeaders(
       FROM members m JOIN seeds s ON s.seed=m.seed JOIN documents d ON d.doc_no=m.doc_no
     )
     SELECT CASE WHEN ?=1 OR d.body_state='encrypted' THEN json_set(header,'$.hasAttachments',NULL) ELSE header END
-    FROM (SELECT doc_no, json_remove(header_text,'$.headerReadings','$.syncState') AS header FROM document_payloads) p
+    FROM (SELECT doc_no, json_remove(header_text,'$.headerReadings','$.headerReadingVersion','$.syncState') AS header FROM document_payloads) p
     JOIN documents d USING(doc_no)
     WHERE p.doc_no IN (SELECT doc_no FROM ranked WHERE position<=100)
   `,

@@ -4,9 +4,9 @@ import { readStructuredQuery } from '../search/structured-query';
 import { matchingAliases } from '../search/custom-alias';
 import { createDocumentPreview } from '../search/document-preview';
 import { MissingReadingDictionary } from '../search/readings';
-import { prepareRomajiTerm } from '../search/romaji';
+import { hasRomajiTerms } from '../search/romaji';
 import { isSearchMode, isTargetField } from '../domain/models';
-import { waitForHeaderReadings } from '../storage/wait-header-readings';
+import { loadReadings } from './reading-dictionary';
 import { performanceRecorder } from '../diagnostics/performance-recorder';
 import { SEARCH_CONTEXT_TTL_MS, SEARCH_PAGE_SIZE } from '../domain/limits.js';
 import { createResultPresentation, recipientPresentation } from '../search/result-snippet.js';
@@ -35,6 +35,22 @@ export type { SearchWorkerReader, WorkerSearchReply } from './search-request-dec
 
 const PREVIEW_DELAY_MS = 150;
 const RESULT_CACHE_LIMIT = 8 * 1024 * 1024;
+
+/** Only a lookup that actually encounters an uncached reading needs the packaged TSV.
+ * Retry outside the read transaction. The background owns all persistent updates. */
+async function withReadingDictionary(read: (retry: boolean) => Promise<void>) {
+  try {
+    await read(false);
+  } catch (error) {
+    if (!(error instanceof MissingReadingDictionary)) throw error;
+    try {
+      await loadReadings();
+    } catch {
+      throw new Error('reading_dictionary_unavailable');
+    }
+    await read(true);
+  }
+}
 
 export class SearchWorkerHost {
   private readonly cursors = new Map<string, SearchContext>();
@@ -99,12 +115,14 @@ export class SearchWorkerHost {
                     (context) => context.requestId === args.searchRequestId,
                   )
                 : undefined;
+            const expandRomaji =
+              args.romaji === true && hasRomajiTerms(parsed.value, args.mode, args.targets);
             const current =
               saved &&
               saved.payload.mode === args.mode &&
               saved.payload.text === args.query &&
               saved.payload.useContacts === (args.useContacts === true) &&
-              !!saved.payload.romaji === (args.romaji === true) &&
+              !!saved.payload.romaji === expandRomaji &&
               JSON.stringify(saved.payload.structuredQuery ?? null) ===
                 JSON.stringify(structured ?? null) &&
               JSON.stringify(saved.payload.filters.targetFields ?? null) ===
@@ -120,58 +138,62 @@ export class SearchWorkerHost {
               !current && args.useContacts === true ? this.reader.readContacts() : [],
             ]);
             const doc = rows?.[0];
-            const latest = await this.reader.readMeta();
-            if (
-              !doc ||
-              doc.document.docId !== args.docId ||
-              doc.content.generation !== before.generation ||
-              before.revision !== latest.revision ||
-              !sameSnapshot(before, latest, args.useContacts === true) ||
-              !scope.some(
-                (folder) => folder.isSelected && folder.folderKey === doc.document.folderKey,
-              )
-            ) {
-              this.reply(input.requestId, 'search.document', null);
-              return;
-            }
-            const hideBody =
-              latest.contentLevel === 'headers' || doc.content.bodyState.kind === 'encrypted';
-            const previewRow = hideBody
-              ? {
-                  ...doc,
-                  content: {
-                    ...doc.content,
-                    values: [],
-                    bodyState:
-                      doc.content.bodyState.kind === 'ready'
-                        ? { kind: 'pending' as const }
-                        : doc.content.bodyState,
+            const { requestId } = input;
+            const { mode, targets } = args;
+            await withReadingDictionary(async () => {
+              const latest = await this.reader.readMeta();
+              if (
+                !doc ||
+                doc.document.docId !== args.docId ||
+                doc.content.generation !== before.generation ||
+                before.revision !== latest.revision ||
+                !sameSnapshot(before, latest, args.useContacts === true) ||
+                !scope.some(
+                  (folder) => folder.isSelected && folder.folderKey === doc.document.folderKey,
+                )
+              ) {
+                this.reply(requestId, 'search.document', null);
+                return;
+              }
+              const hideBody =
+                latest.contentLevel === 'headers' || doc.content.bodyState.kind === 'encrypted';
+              const previewRow = hideBody
+                ? {
+                    ...doc,
+                    content: {
+                      ...doc.content,
+                      values: [],
+                      bodyState:
+                        doc.content.bodyState.kind === 'ready'
+                          ? { kind: 'pending' as const }
+                          : doc.content.bodyState,
+                    },
+                  }
+                : doc;
+              this.reply(
+                requestId,
+                'search.document',
+                createDocumentPreview(
+                  previewRow,
+                  parsed.value,
+                  mode,
+                  targets,
+                  {
+                    excludeQuotes: args.excludeQuotes === true,
+                    excludeSignatures: args.excludeSignatures === true,
                   },
-                }
-              : doc;
-            this.reply(
-              input.requestId,
-              'search.document',
-              createDocumentPreview(
-                previewRow,
-                parsed.value,
-                args.mode,
-                args.targets,
-                {
-                  excludeQuotes: args.excludeQuotes === true,
-                  excludeSignatures: args.excludeSignatures === true,
-                },
-                current?.headers ??
-                  prepareHeaderMatches(
-                    parsed.value,
-                    args.mode,
-                    contacts,
-                    args.targets,
-                    args.romaji === true,
-                    aliases,
-                  ),
-              ),
-            );
+                  current?.headers ??
+                    prepareHeaderMatches(
+                      parsed.value,
+                      mode,
+                      contacts,
+                      targets,
+                      expandRomaji,
+                      aliases,
+                    ),
+                ),
+              );
+            });
           } catch {
             this.reply(input.requestId, 'search.document', null);
           }
@@ -240,16 +262,9 @@ export class SearchWorkerHost {
           this.reply(request.requestId, 'search.failed', parsed.error);
           return;
         }
-        const hasRomajiTerms =
+        const expandRomaji =
           request.payload.romaji === true &&
-          parsed.value.terms.some(
-            (term) =>
-              prepareRomajiTerm(
-                term,
-                request.payload.mode,
-                request.payload.filters.targetFields,
-              ) !== null,
-          );
+          hasRomajiTerms(parsed.value, request.payload.mode, request.payload.filters.targetFields);
         const usesContacts =
           request.payload.useContacts &&
           parsed.value.terms.some(
@@ -266,11 +281,11 @@ export class SearchWorkerHost {
             request.payload.mode,
             contacts,
             request.payload.filters.targetFields,
-            hasRomajiTerms,
+            expandRomaji,
             aliases,
           ),
           requestId: request.requestId,
-          payload: { ...request.payload, romaji: hasRomajiTerms },
+          payload: { ...request.payload, romaji: expandRomaji },
           query: parsed.value,
           snapshot,
           usesContacts,
@@ -325,19 +340,11 @@ export class SearchWorkerHost {
       }
       await performanceRecorder.measure(
         context.resultCache === null ? 'search.scan' : 'search.page',
-        async () => {
-          try {
-            await this.search(context, state, request.type === 'search.start');
-          } catch (error) {
-            if (!(error instanceof MissingReadingDictionary)) throw error;
-            // Leave the read transaction before fetching. Only an encountered legacy header
-            // requires this retry, including headers inserted while a search is running.
-            await waitForHeaderReadings();
-            if (state.isCancelled || this.isDisposed) return;
-            state.scannedCount = 0;
-            await this.search(context, state);
-          }
-        },
+        () =>
+          withReadingDictionary((retry) => {
+            if (retry) state.scannedCount = 0;
+            return this.search(context, state, !retry && request.type === 'search.start');
+          }),
         () => state.scannedCount,
       );
     } catch (error) {
@@ -346,7 +353,13 @@ export class SearchWorkerHost {
           for (const [cursor, context] of this.cursors)
             if (context.requestId === request.requestId) this.cursors.delete(cursor);
           this.reply(request.requestId, 'search.stale');
-        } else this.reply(request.requestId, 'search.failed', { code: 'search_failed' });
+        } else {
+          const code =
+            error instanceof Error && error.message === 'reading_dictionary_unavailable'
+              ? 'reading_dictionary_unavailable'
+              : 'search_failed';
+          this.reply(request.requestId, 'search.failed', { code });
+        }
       }
     } finally {
       if (this.running.get(request.requestId) === state) this.running.delete(request.requestId);
@@ -652,7 +665,7 @@ export class SearchWorkerHost {
             const missingBody =
               payload.includeSnippets !== false &&
               stored.content.values.length === 0 &&
-              stored.content.bodyState.kind === 'ready' &&
+              (stored.bodyOmitted || stored.content.bodyState.kind === 'ready') &&
               Boolean(this.reader.getDocuments);
             rankedNeedsHydration ||= missingBody;
             rankedRefs.push({

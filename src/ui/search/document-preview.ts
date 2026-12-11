@@ -1,4 +1,5 @@
 import { MAX_PREVIEW_HIGHLIGHTS, type DocumentPreview } from '../../search/document-preview';
+import { renderPreviewBody } from './preview-body';
 import { renderHighlighted } from './search-view';
 import { decodeHighlights, isObject, type SearchHit } from '../shared/view-models';
 import { isTypingTarget, message, requireElement } from '../shared/dom';
@@ -88,7 +89,7 @@ export class PreviewPane {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private id = '';
   private retry = false;
-  private marks: HTMLElement[] = [];
+  private marks: HTMLElement[][] = [];
   private current = -1;
   private readonly pane;
   private readonly title;
@@ -172,6 +173,20 @@ export class PreviewPane {
       },
       events,
     );
+    const openExternal = (event: MouseEvent) => {
+      if (event.type === 'auxclick' && event.button !== 1) return;
+      const link =
+        event.target instanceof Element
+          ? event.target.closest<HTMLAnchorElement>('a.preview-link')
+          : null;
+      if (!link || !messenger.windows?.openDefaultBrowser) return;
+      event.preventDefault();
+      void messenger.windows.openDefaultBrowser(link.href).catch(() => {
+        if (this.body.contains(link)) this.status.textContent = message('previewOpenLinkFailed');
+      });
+    };
+    this.body.addEventListener('click', openExternal, events);
+    this.body.addEventListener('auxclick', openExternal, events);
     this.next.addEventListener('click', () => this.jump(1), events);
     this.previous.addEventListener('click', () => this.jump(-1), events);
     this.openButton.addEventListener(
@@ -241,22 +256,27 @@ export class PreviewPane {
             )?.focus();
           return;
         }
-        if (!row && !this.pane.contains(event.target)) return;
-        if (event.key === 'Enter' && !event.target.closest('button') && this.id) {
+        const local = Boolean(row) || this.pane.contains(event.target);
+        if (event.key === 'F3' && (local || this.marks.length > 0)) {
+          event.preventDefault();
+          this.jump(event.shiftKey ? -1 : 1);
+          return;
+        }
+        if (!local) return;
+        if (event.key === 'Enter' && !event.target.closest('button, a') && this.id) {
           event.preventDefault();
           this.open(this.id);
-        } else if (
-          event.key === 'F3' ||
-          (event.key.toLowerCase() === 'n' && !isTypingTarget(event.target))
-        ) {
+        } else if (event.key.toLowerCase() === 'n' && !isTypingTarget(event.target)) {
           event.preventDefault();
           this.jump(event.shiftKey ? -1 : 1);
         } else if (this.overlay && event.key === 'Tab') {
-          const buttons = Array.from(
-            this.pane.querySelectorAll<HTMLElement>('button:not(:disabled), [tabindex="0"]'),
+          const focusable = Array.from(
+            this.pane.querySelectorAll<HTMLElement>(
+              'button:not(:disabled), a[href], [tabindex="0"]',
+            ),
           );
-          const first = buttons[0],
-            last = buttons.at(-1);
+          const first = focusable[0],
+            last = focusable.at(-1);
           if (event.shiftKey && event.target === first) {
             event.preventDefault();
             last?.focus();
@@ -424,27 +444,7 @@ export class PreviewPane {
         tag.textContent = name;
         this.meta.append(tag);
       }
-      const fragment = this.doc.createDocumentFragment();
-      let end = 0;
-      for (const { startUtf16, endUtf16 } of preview.ranges) {
-        fragment.append(this.doc.createTextNode(preview.text.slice(end, startUtf16)));
-        const mark = this.doc.createElement('mark');
-        mark.textContent = preview.text.slice(startUtf16, endUtf16);
-        this.marks.push(mark);
-        fragment.append(mark);
-        end = endUtf16;
-      }
-      fragment.append(
-        this.doc.createTextNode(
-          preview.text.slice(end) ||
-            (!preview.text
-              ? preview.bodyState === 'ready'
-                ? message('previewBodyEmpty')
-                : message('previewBodyMissing')
-              : ''),
-        ),
-      );
-      this.body.replaceChildren(fragment);
+      this.marks = renderPreviewBody(this.body, preview);
       this.previous.disabled = this.next.disabled = this.marks.length < 2;
       this.current = preview.firstMatch;
       this.status.dataset.quoted =
@@ -467,10 +467,11 @@ export class PreviewPane {
       this.status.textContent = message('previewNoBodyMatch');
       return;
     }
-    this.marks[this.current]?.classList.remove('current-match');
+    for (const part of this.marks[this.current] ?? []) part.classList.remove('current-match');
     this.current = (this.current + delta + this.marks.length) % this.marks.length;
-    const mark = this.marks[this.current];
-    mark?.classList.add('current-match');
+    const group = this.marks[this.current] ?? [];
+    for (const part of group) part.classList.add('current-match');
+    const mark = group[0];
     if (mark) {
       const pane = this.pane.getBoundingClientRect();
       const match = mark.getBoundingClientRect();

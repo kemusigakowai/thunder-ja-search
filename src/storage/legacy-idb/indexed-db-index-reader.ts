@@ -284,7 +284,7 @@ export class IndexedDbIndexReader {
       meta.indexStrategy === 'ngram' &&
       meta.postingsComplete &&
       meta.postingsNormalizationVersion === NORMALIZATION_VERSION &&
-      hasPostingSeed(query, mode)
+      hasPostingSeed(query, mode, filters.targetFields)
     ) {
       // 読みを展開しない語があれば、その語の索引で候補を絞れる。すべて展開する場合は
       // 1語を選び、英字の索引またはヘッダーの読みに一致した候補だけ本文を取得する。
@@ -294,7 +294,7 @@ export class IndexedDbIndexReader {
           (term) => !prepareRomajiTerm(term, mode, filters.targetFields),
         );
         seedQuery = { ...query, terms: fixed };
-        if (!hasPostingSeed(seedQuery, mode)) {
+        if (!hasPostingSeed(seedQuery, mode, filters.targetFields)) {
           const seed = query.terms.find(
             (term) => !term.excluded && prepareRomajiTerm(term, mode, filters.targetFields),
           );
@@ -306,7 +306,13 @@ export class IndexedDbIndexReader {
       }
       const aliases = await this.aliasCandidates(seedQuery, mode, contacts, cancelled);
       possible = new Set<number>();
-      for await (const shard of candidateNumbers(this.db, seedQuery, mode, aliases)) {
+      for await (const shard of candidateNumbers(
+        this.db,
+        seedQuery,
+        mode,
+        aliases,
+        filters.targetFields,
+      )) {
         if (cancelled()) return;
         for (const n of shard) possible.add(n);
       }
@@ -420,17 +426,36 @@ export class IndexedDbIndexReader {
   }
 
   /** Read the visible page, including header-only records, on a single snapshot. */
-  async getDocuments(docIds: readonly string[]): Promise<readonly StoredDocument[]> {
+  async getDocuments(
+    docIds: readonly string[],
+    allowPartial = false,
+  ): Promise<readonly StoredDocument[]> {
     if (docIds.length > 200) throw new Error('invalid_document_batch');
     const tx = this.db.transaction(['documents', 'documentContents', 'meta']);
     const done = transactionDone(tx);
     const rawMeta: unknown = await requestValue(tx.objectStore('meta').get('index'));
     const meta = rawMeta === undefined ? INITIAL_META : decodeMeta(rawMeta);
     const store = tx.objectStore('documents');
-    const rows: unknown[] = await Promise.all(
-      docIds.map((docId) => requestValue(store.get(docId))),
-    );
-    const headers = rows.filter((raw) => raw !== undefined).map(decodeDocument);
+    let headers: DocumentRecord[];
+    if (allowPartial) {
+      headers = [];
+      let bytes = 0;
+      const budget = 2 * 1024 * 1024;
+      for (const id of docIds) {
+        const raw: unknown = await requestValue(store.get(id));
+        if (raw === undefined) break;
+        const header = decodeDocument(raw);
+        headers.push(header);
+        // Use metadata so sizing a result page never expands a lazy IDB body.
+        if (meta.contentLevel !== 'headers') {
+          bytes += header.sizeBytes || budget;
+          if (bytes >= budget) break;
+        }
+      }
+    } else {
+      const rows: unknown[] = await Promise.all(docIds.map((id) => requestValue(store.get(id))));
+      headers = rows.filter((raw) => raw !== undefined).map(decodeDocument);
+    }
     const batch = await readHeaderContents(tx, meta.generation, headers, meta.contentLevel);
     await done;
     return batch;

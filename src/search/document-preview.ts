@@ -60,7 +60,14 @@ export function createDocumentPreview(
     if (value.field !== 'body') continue;
     if (bodies.length) offset += 2;
     bodies.push(value.literalText);
-    const result = bodyMatches(value, terms, mode, filters, MAX_PREVIEW_HIGHLIGHTS);
+    const result = bodyMatches(
+      value,
+      terms,
+      mode,
+      filters,
+      MAX_PREVIEW_HIGHLIGHTS,
+      content.normalizationVersion,
+    );
     onlySignature &&= result.onlySignature;
     truncated ||= result.truncated || ranges.length + result.ranges.length > MAX_PREVIEW_HIGHLIGHTS;
     const previous = ranges.length;

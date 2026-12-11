@@ -1,4 +1,10 @@
-import type { DocumentRecord, SearchField, SearchMode, SearchTerm } from '../domain/models';
+import type {
+  DocumentRecord,
+  ParsedQuery,
+  SearchField,
+  SearchMode,
+  SearchTerm,
+} from '../domain/models';
 import { headerReading } from './readings';
 
 const syllables = new Map<string, string>();
@@ -74,35 +80,65 @@ for (const [roman, kana] of syllables) {
   }
 }
 
+// These loanword syllables must be typed in full: accepting "th" as an incremental
+// ending would also bypass the text index for English words.
+const loanSyllables = new Map(
+  Object.entries({
+    thi: 'てぃ',
+    dhi: 'でぃ',
+    tsa: 'つぁ',
+    tsi: 'つぃ',
+    tse: 'つぇ',
+    tso: 'つぉ',
+  }),
+);
+
 /** 展開対象の英字だけをかなの照合式に変換し、対象外の語はnullを返す。式には固定のかなだけを使う。 */
 export function romajiPattern(word: string): RegExp | null {
-  if (!/^[a-zA-Z]{3,}$/.test(word) || word === word.toUpperCase()) return null;
+  if (
+    !/^[A-Za-z]+(?:-[A-Za-z]+)*-?$/u.test(word) ||
+    word.replaceAll('-', '').length < 3 ||
+    word === word.toUpperCase()
+  )
+    return null;
   const input = word.toLowerCase();
   let kana = '';
   let index = 0;
+  let allowPartial = true;
   while (index < input.length) {
     const ch = input.charAt(index);
     const next = input.charAt(index + 1);
+    if (ch === '-') {
+      if (!/[aiueo]/u.test(input.charAt(index - 1))) return null;
+      kana += 'ー';
+      index++;
+      continue;
+    }
     if (ch === 'n' && next === 'n') {
       kana += 'ん';
       index += /[aiueoy]/.test(input.charAt(index + 2)) ? 1 : 2;
       continue;
     }
     if (ch === 'n' && (!next || !/[aiueoy]/.test(next))) {
+      if (!next && !allowPartial) return null;
       if (!next && kana.length >= 2) return new RegExp(kana + '(?:ん|な|に|ぬ|ね|の)');
       kana += 'ん';
       index++;
       continue;
     }
     if (next && ch === next && !/[aiueo]/.test(ch)) {
+      if (ch === 'm') allowPartial = false; // e.g. summer
       kana += 'っ';
       index++;
       continue;
     }
     let matched = false;
     for (let size = Math.min(3, input.length - index); size >= 1; size--) {
-      const value = syllables.get(input.slice(index, index + size));
+      const roman = input.slice(index, index + size);
+      const loan = loanSyllables.get(roman);
+      const value = loan ?? syllables.get(roman);
       if (value !== undefined) {
+        if (loan) allowPartial = false;
         kana += value;
         index += size;
         matched = true;
@@ -111,7 +147,7 @@ export function romajiPattern(word: string): RegExp | null {
     }
     if (matched) continue;
     const suffix = endings.get(input.slice(index));
-    return kana.length >= 2 && suffix
+    return allowPartial && kana.length >= 2 && suffix
       ? new RegExp(kana + '(?:' + Array.from(suffix).join('|') + ')')
       : null;
   }
@@ -142,6 +178,14 @@ export function prepareRomajiTerm(
   return pattern ? { pattern, fields } : null;
 }
 
+export function hasRomajiTerms(
+  query: ParsedQuery,
+  mode: SearchMode,
+  targets?: readonly SearchField[],
+): boolean {
+  return query.terms.some((term) => prepareRomajiTerm(term, mode, targets) !== null);
+}
+
 /** 件名・個々の人名ごとに読みを照合し、値をまたぐ偽一致を防ぐ。 */
 export function matchesRomajiHeader(
   document: DocumentRecord,
@@ -155,7 +199,7 @@ export function matchesRomajiHeader(
     const boxes = field === 'from' ? document.fromValues : document.toValues;
     return boxes.some(
       (box) =>
-        !(box.address && registered?.has(box.address.toLowerCase())) &&
+        !(box.address && registered?.has(box.address.trim().toLowerCase())) &&
         term.pattern.test(headerReading(document, box.displayName ?? box.headerText)),
     );
   });

@@ -8,6 +8,7 @@
 !/.prettierrc.json
 !/LICENSE
 !/README.md
+!/CHANGELOG.md
 !/THIRD-PARTY-NOTICES.txt
 !/eslint.config.mjs
 !/package.json

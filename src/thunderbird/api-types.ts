@@ -58,10 +58,10 @@ export interface ThunderbirdApi {
   readonly runtime: {
     readonly id: string;
     getContexts?(filter: {
-      windowIds: number[];
+      windowIds?: number[];
       documentUrls?: string[];
       frameIds: number[];
-    }): Promise<readonly { tabId: number; documentUrl?: string }[]>;
+    }): Promise<readonly { tabId: number; windowId?: number; documentUrl?: string }[]>;
     getURL(path: string): string;
     getManifest(): { version: string };
     getBrowserInfo?(): Promise<{ name: string; version: string }>;
@@ -126,6 +126,11 @@ export interface ThunderbirdApi {
     readonly onMoved: ExtensionEvent<(original: ApiFolder, moved: ApiFolder) => void>;
     readonly onDeleted: ExtensionEvent<(folder: ApiFolder) => void>;
   };
+  readonly windows?: {
+    get?(id: number): Promise<{ type?: string }>;
+    update?(id: number, changes: { focused: boolean }): Promise<unknown>;
+    openDefaultBrowser?(url: string): Promise<void>;
+  };
   readonly messengerUtilities: {
     parseMailboxString(text: string): Promise<readonly { name?: string; email?: string }[]>;
   };
@@ -144,7 +149,10 @@ export interface ThunderbirdApi {
   };
   readonly commands: {
     readonly onCommand: ExtensionEvent<
-      (command: string, tab: { id: number; windowId: number; type: string }) => void | Promise<void>
+      (
+        command: string,
+        tab?: { id: number; windowId?: number; type: string },
+      ) => void | Promise<void>
     >;
   };
   readonly tabs: {
@@ -153,7 +161,8 @@ export interface ThunderbirdApi {
       windowId?: number;
       currentWindow?: boolean;
       type?: string;
-    }): Promise<readonly { id: number; url?: string }[]>;
+    }): Promise<readonly { id: number; windowId?: number; url?: string }[]>;
+    reload?(tabId: number, options: { bypassCache: boolean }): Promise<void>;
     update?(tabId: number, props: { active: boolean; url?: string }): Promise<unknown>;
   };
   readonly action: {

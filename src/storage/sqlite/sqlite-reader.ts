@@ -1,7 +1,15 @@
 import type { SearchWorkerReader } from '../../workers/search-worker-host';
+import { performanceRecorder } from '../../diagnostics/performance-recorder';
 import { IndexedDbIndexReader } from '../legacy-idb/indexed-db-index-reader';
 import { selectSqlite, fetchSqliteRecords, sqliteCounts, callSqlite } from './sqlite-client';
-import { decodeHeaderOnlyRow, decodeRow, wireBytes, type SqliteWireRow } from './sqlite-payload';
+import {
+  decodeHeaderOnlyRow,
+  decodeRow,
+  expandedCharacters,
+  MAX_BATCH_CHARACTERS,
+  wireBytes,
+  type SqliteWireRow,
+} from './sqlite-payload';
 import { prepareSqliteSeed } from './sqlite-grams';
 import { matchHeaderFilters, termSearchesField } from '../../search/document-matcher';
 import type {
@@ -45,17 +53,27 @@ export class SqliteSearchReader extends IndexedDbIndexReader {
     this.cacheBytes += size;
   }
 
-  private async readCandidates(epoch: number, revision: number, ids: number[], headerOnly = false) {
+  private async readCandidates(
+    epoch: number,
+    revision: number,
+    ids: number[],
+    needsBody: (id: number) => boolean,
+  ) {
     const available = new Map<number, SqliteWireRow>();
-    const missing = [];
+    const missingBodies: number[] = [],
+      missingHeaders: number[] = [];
     const current = () => this.cacheGeneration === epoch && this.cacheRevision === revision;
     const sameSnapshot = current();
     for (const id of ids) {
       const cached = sameSnapshot && this.cachedRows.get(id);
       if (cached) available.set(id, cached);
-      else missing.push(id);
+      else (needsBody(id) ? missingBodies : missingHeaders).push(id);
     }
-    if (missing.length) {
+    for (const [missing, headerOnly] of [
+      [missingBodies, false],
+      [missingHeaders, true],
+    ] as const) {
+      if (!missing.length) continue;
       const records = await fetchSqliteRecords(epoch, revision, missing, headerOnly);
       if (!records) return null;
       for (const record of records) {
@@ -65,12 +83,19 @@ export class SqliteSearchReader extends IndexedDbIndexReader {
       }
     }
     const rows: StoredDocument[] = [];
+    let characters = 0;
     for (const id of ids) {
       const record = available.get(id);
       if (!record) break;
-      rows.push(
-        record.payload !== undefined ? decodeRow(record) : decodeHeaderOnlyRow(record, epoch),
-      );
+      const row =
+        !needsBody(id) || record.payload === undefined
+          ? decodeHeaderOnlyRow(record, epoch)
+          : decodeRow(record);
+      rows.push(row);
+      // The wire limit counts compressed bytes. Yield large expanded bodies
+      // before decoding another one; iterateRanked resumes at rows.length.
+      characters += expandedCharacters(row, record);
+      if (characters >= MAX_BATCH_CHARACTERS) break;
     }
     return rows.length ? rows : null;
   }
@@ -112,10 +137,10 @@ export class SqliteSearchReader extends IndexedDbIndexReader {
       super.readJobs(),
     );
   }
-  override getDocuments(ids: readonly string[]) {
+  override getDocuments(ids: readonly string[], allowPartial = false) {
     return this.primaryRead<readonly StoredDocument[]>(
-      { op: 'primaryRead', action: 'byIds', ids },
-      () => super.getDocuments(ids),
+      { op: 'primaryRead', action: 'byIds', ids, ...(allowPartial ? { allowPartial: true } : {}) },
+      () => super.getDocuments(ids, allowPartial),
     );
   }
   async getThreadContext(
@@ -238,11 +263,12 @@ export class SqliteSearchReader extends IndexedDbIndexReader {
       ? filters.folderKeys.filter((k) => selected.has(k))
       : [...selected];
     if (!folders.length) return;
+    const selectStarted = performance.now();
     const selection = await selectSqlite(meta.revision, {
       query,
       filters,
       folders,
-      ...prepareSqliteSeed(query, mode, filters.targetFields, contacts, romaji),
+      ...prepareSqliteSeed(query, mode, filters.targetFields, contacts, romaji, fullQuery),
       ascending: sortOrder === 'asc',
     });
     const matchTerms = (fullQuery ?? query).terms;
@@ -255,15 +281,27 @@ export class SqliteSearchReader extends IndexedDbIndexReader {
     );
     const seen = new Set<number>();
     if (selection) {
+      performanceRecorder.record('storage.read', Math.max(0, performance.now() - selectStarted));
       this.useSnapshot(selection.epoch, selection.seq);
+      const bodyIds = selection.bodyIds && new Set(selection.bodyIds);
+      const needsBody = (id: number) => !headerOnly && (!bodyIds || bodyIds.has(id));
       let complete = true;
       for (let i = 0; i < selection.ids.length;) {
         if (cancelled()) return;
-        const rows = await this.readCandidates(
-          selection.epoch,
-          selection.seq,
-          selection.ids.slice(i, i + (i === 0 ? 100 : 500)),
-          headerOnly,
+        let loaded = 0;
+        const rows = await performanceRecorder.measure(
+          'storage.read',
+          async () => {
+            const batch = await this.readCandidates(
+              selection.epoch,
+              selection.seq,
+              selection.ids.slice(i, i + (i === 0 ? 100 : 500)),
+              needsBody,
+            );
+            loaded = batch?.length ?? 0;
+            return batch;
+          },
+          () => loaded,
         );
         if (!rows) {
           complete = false;

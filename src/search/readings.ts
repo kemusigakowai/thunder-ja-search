@@ -2,6 +2,8 @@ import type { DocumentRecord, HeaderReading } from '../domain/models';
 import { buildNormalizationMap } from './normalization-map';
 import { normalizeText } from './text-normalizer';
 
+export const READING_DICTIONARY_VERSION = 2;
+
 export class MissingReadingDictionary extends Error {}
 let dictionaryLoaded = false;
 export function needsReadingDictionary(text: string): boolean {
@@ -13,6 +15,8 @@ interface ReadingGroup {
 }
 let dictionary = new Map<number, ReadingGroup>();
 const cache = new Map<string, string>();
+const MAX_CACHE_CHARACTERS = 1024 * 1024;
+let cacheCharacters = 0;
 
 /** Install the complete shipped TSV without constructing an intermediate array of entries. */
 export function setReadingDictionary(text: string): void {
@@ -39,6 +43,7 @@ export function setReadingDictionary(text: string): void {
   dictionary = groups;
   dictionaryLoaded = true;
   cache.clear();
+  cacheCharacters = 0;
 }
 
 function* segments(surface: string) {
@@ -68,12 +73,18 @@ function* segments(surface: string) {
 export function reading(text: string): string {
   const cached = cache.get(text);
   if (cached !== undefined) return cached;
-  const result = Array.from(segments(normalizeText(text)), (segment) => segment.kana).join('');
-  if (cache.size >= 16_384) {
-    const oldest = cache.keys().next();
-    if (!oldest.done) cache.delete(oldest.value);
+  let result = '';
+  for (const segment of segments(normalizeText(text))) result += segment.kana;
+  const characters = text.length + result.length;
+  if (characters > MAX_CACHE_CHARACTERS) return result;
+  while (cache.size >= 16_384 || cacheCharacters + characters > MAX_CACHE_CHARACTERS) {
+    const oldest = cache.entries().next().value;
+    if (!oldest) break;
+    cache.delete(oldest[0]);
+    cacheCharacters -= oldest[0].length + oldest[1].length;
   }
   cache.set(text, result);
+  cacheCharacters += characters;
   return result;
 }
 export function headerNames(
@@ -98,6 +109,15 @@ export function calculateHeaderReading(original: string): HeaderReading {
       spans.push([from, kana.length, part.start, part.end]);
   }
   return { original, kana, spans };
+}
+
+/** Persist a complete cache only after this worker has installed the packaged dictionary. */
+export function calculateDocumentReadings(document: DocumentRecord) {
+  if (!dictionaryLoaded) throw new MissingReadingDictionary();
+  return {
+    headerReadingVersion: READING_DICTIONARY_VERSION,
+    headerReadings: headerNames(document).map(calculateHeaderReading),
+  };
 }
 
 export function headerReading(document: DocumentRecord, text: string): string {
@@ -144,8 +164,9 @@ export function matchingReadingSurfaces(
 
 export function headerReadings(
   document: DocumentRecord,
+  subjectOnly = false,
 ): readonly { original: string; reading: string }[] {
-  return headerNames(document)
+  return (subjectOnly ? [document.subject] : headerNames(document))
     .filter((text) => /\p{Script=Han}/u.test(text))
     .map((original) => ({ original, reading: headerReading(document, original) }));
 }

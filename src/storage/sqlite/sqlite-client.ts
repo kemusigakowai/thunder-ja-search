@@ -18,6 +18,7 @@ export interface SqliteMatches {
   epoch: number;
   seq: number;
   ids: number[];
+  bodyIds?: number[];
 }
 type Result = { counts: FolderCounts[] } | SqliteMatches | SqliteWireRow[] | boolean | null;
 let port: MessagePort | undefined;

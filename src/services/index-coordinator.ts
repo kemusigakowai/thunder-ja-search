@@ -1,3 +1,4 @@
+import { READING_DICTIONARY_VERSION } from '../search/readings';
 import { readThreadHeaders } from '../search/threads';
 import { prepareHeaderReadings } from './header-reading-maintenance';
 import { NORMALIZATION_VERSION } from '../search/text-normalizer';
@@ -466,7 +467,11 @@ export class IndexCoordinator {
                 ...row,
                 item: {
                   ...row.item,
-                  document: { ...row.item.document, headerReadings: values },
+                  document: {
+                    ...row.item.document,
+                    headerReadings: values,
+                    headerReadingVersion: READING_DICTIONARY_VERSION,
+                  },
                 },
               }
             : row;

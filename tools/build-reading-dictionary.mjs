@@ -1,5 +1,21 @@
+import businessSpellings from '../src/search/business-spellings.json' with { type: 'json' };
 import { readFile, writeFile } from 'node:fs/promises';
 import { gunzipSync } from 'node:zlib';
+
+// Eras and legal entities have domain readings independent of IPADIC cost.
+const domainReadings = {
+  令和: 'レイワ',
+  平成: 'ヘイセイ',
+  昭和: 'ショウワ',
+  大正: 'タイショウ',
+  株式会社: 'カブシキガイシャ',
+  有限会社: 'ユウゲンガイシャ',
+  合同会社: 'ゴウドウガイシャ',
+  一般社団法人: 'イッパンシャダンホウジン',
+  公益社団法人: 'コウエキシャダンホウジン',
+  一般財団法人: 'イッパンザイダンホウジン',
+  公益財団法人: 'コウエキザイダンホウジン',
+};
 
 // IPADIC token records contain two connection IDs, a signed word cost and a feature offset.
 export async function buildReadingDictionary(output) {
@@ -22,7 +38,7 @@ export async function buildReadingDictionary(output) {
         : noun && fields[2] === '固有名詞'
           ? fields[3]
           : noun && ['一般', 'サ変接続'].includes(fields[2])
-            ? 'common'
+            ? '名詞,' + fields[2]
             : '';
     if (!category) continue;
     const cost = records.readInt16LE(i + 4);
@@ -34,25 +50,31 @@ export async function buildReadingDictionary(output) {
   // IPADIC costs are comparable within a part of speech. Keep separate quotas so that
   // inexpensive place names do not crowd out common words, family names or single kanji.
   const quotas = new Map(
-    Object.entries({ single: 4500, common: 15000, 人名: 4400, 地域: 3700, 組織: 950, 一般: 450 }),
+    Object.entries({
+      single: 4500,
+      '名詞,一般': 7500,
+      '名詞,サ変接続': 7500,
+      人名: 4400,
+      地域: 3700,
+      組織: 950,
+      一般: 450,
+    }),
   );
-  const preferred = new Set(
-    '田中 山田 角田 見積 見積書 締め切り 締切 株式会社 平成 会議 資料 請求 請求書 研究 検索 東京 大阪 鈴木 佐藤'.split(
-      ' ',
-    ),
+  const selected = new Map();
+  for (const [surface, entry] of [...words].sort(([, a], [, b]) => a.cost - b.cost)) {
+    const available = quotas.get(entry.category) ?? 0;
+    if (!available) continue;
+    quotas.set(entry.category, available - 1);
+    selected.set(surface, entry.reading);
+  }
+  for (const [surface, reading] of Object.entries(domainReadings)) selected.set(surface, reading);
+  // Include each complete spelling so a shorter kanji entry cannot consume its own okurigana twice.
+  for (const [reading, spellings] of Object.entries(businessSpellings))
+    for (const surface of spellings) selected.set(surface, reading);
+  const ordered = [...selected].sort(
+    ([left], [right]) => left.codePointAt(0) - right.codePointAt(0),
   );
-  const selected = [...words].sort(
-    ([a, x], [b, y]) => Number(preferred.has(b)) - Number(preferred.has(a)) || x.cost - y.cost,
-  );
-  const ordered = selected
-    .filter(([, entry]) => {
-      const available = quotas.get(entry.category) ?? 0;
-      if (!available) return false;
-      quotas.set(entry.category, available - 1);
-      return true;
-    })
-    .sort(([left], [right]) => left.codePointAt(0) - right.codePointAt(0));
-  for (const [surface, { reading }] of ordered) {
+  for (const [surface, reading] of ordered) {
     if (/[\r\n\t]/u.test(surface) || /[\r\n\t]/u.test(reading))
       throw new Error('invalid_dictionary_field');
     lines.push(surface + '\t' + reading + '\n');

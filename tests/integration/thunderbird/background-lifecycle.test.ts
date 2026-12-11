@@ -23,7 +23,7 @@ function event<T extends (...args: never[]) => unknown>() {
   };
 }
 
-it('resumes cached rebuilding with a subsequent sync and ignores installation event details', async () => {
+it('resumes cached rebuilding and reloads only surviving search tabs on update', async () => {
   const db = await new IndexDatabase('background-lifecycle-test').open();
   const writer = new IndexMutationWriter(db);
   await writer.setIndexStrategy('ngram');
@@ -31,11 +31,21 @@ it('resumes cached rebuilding with a subsequent sync and ignores installation ev
   vi.spyOn(IndexDatabase.prototype, 'open').mockResolvedValue(db);
   const start = vi.spyOn(IndexCoordinator.prototype, 'start').mockImplementation(() => undefined);
   const reconcile = vi.spyOn(RuntimeRouter.prototype, 'reconcile');
-  const installed = event<(details: { reason: string; previousVersion?: string }) => void>();
+  const installed =
+    event<(details: { reason: string; previousVersion?: string }) => Promise<void>>();
   const startup = event<() => void>();
   const newMail = event<(folder: ApiFolder, list: ApiMessageList) => Promise<void>>();
   const message = event<(input: unknown, sender: ExtensionSender) => Promise<unknown>>();
+  const reload = vi.fn(async (_id: number) => {}).mockRejectedValueOnce(Error('closed'));
+  const query = vi.fn(async () => [
+    { id: 1, url: 'moz-extension://test/search.html#folder=work' },
+    { id: 2, url: 'moz-extension://test/options.html' },
+    { id: 3, url: 'moz-extension://other/search.html' },
+    { id: 4 },
+    { id: 5, url: 'moz-extension://test/search.html' },
+  ]);
   vi.stubGlobal('messenger', {
+    tabs: { query, reload },
     runtime: {
       id: 'extension-id',
       getURL: (path: string) => `moz-extension://test/${path}`,
@@ -63,7 +73,11 @@ it('resumes cached rebuilding with a subsequent sync and ignores installation ev
   });
   try {
     await import('../../../src/background/main');
-    installed.listener({ reason: 'update', previousVersion: '0.4.0' });
+    await installed.listener({ reason: 'update', previousVersion: '0.18.1' });
+    expect(reload.mock.calls).toEqual([
+      [1, { bypassCache: true }],
+      [5, { bypassCache: true }],
+    ]);
     await vi.waitFor(() => expect(reconcile).toHaveBeenCalledWith(undefined, false));
     // 最初の起動も、作成途中の索引だけを処理して同期を省略しない。
     expect(start.mock.calls[0]).toEqual([]);
@@ -77,6 +91,8 @@ it('resumes cached rebuilding with a subsequent sync and ignores installation ev
       },
     );
     expect(start.mock.calls.every((args) => args.length === 0 || args[0] === undefined)).toBe(true);
+    await installed.listener({ reason: 'install' });
+    expect(query).toHaveBeenCalledTimes(1);
     expect(newMail.addListener).toHaveBeenCalledWith(expect.any(Function), true);
     const folder = {
       id: 'archive',

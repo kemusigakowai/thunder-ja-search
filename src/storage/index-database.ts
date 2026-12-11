@@ -1,3 +1,4 @@
+import { READING_DICTIONARY_VERSION } from '../search/readings';
 import { INITIAL_META, type IndexMeta } from '../domain/models';
 import { decodeMeta } from './record-decoders';
 
@@ -128,7 +129,7 @@ export class IndexDatabase {
           db.createObjectStore('folderStates', { keyPath: 'folderKey' });
           db.createObjectStore('jobs', { keyPath: 'jobId' }).createIndex('docId', 'docId');
           db.createObjectStore('contacts', { keyPath: 'contactId' });
-          db.createObjectStore('meta');
+          db.createObjectStore('meta').put(READING_DICTIONARY_VERSION, 'readingVersion');
         } else {
           // Renaming keeps the old records out of the new index without deleting them inside the upgrade.
           tx.objectStore('postings').name = 'legacyPostings';

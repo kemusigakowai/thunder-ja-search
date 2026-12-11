@@ -16,7 +16,7 @@ import { termSearchesField } from './document-matcher';
 import { findHighlightRanges } from './highlight-ranges';
 import { includesNeedle, prepareQuery } from './prepared-query';
 import { headerReading, matchingReadingSurfaces } from './readings';
-import { prepareRomajiTerm } from './romaji';
+import { prepareRomajiTerm, type RomajiTerm } from './romaji';
 import { normalizeText } from './text-normalizer';
 
 /** Resolve name lookups once per query; address-derived matches belong to a single mailbox. */
@@ -53,6 +53,21 @@ export function prepareHeaderMatches(
     }
     contactHits.set(term.text, byAddress);
   }
+  function mailboxReadingSurfaces(
+    document: DocumentRecord,
+    field: 'from' | 'to',
+    box: MailboxValue,
+    roman: RomajiTerm | null,
+    personal: boolean,
+  ) {
+    if (
+      !roman?.fields.includes(field) ||
+      personal ||
+      (box.address && registered.has(box.address.trim().toLowerCase()))
+    )
+      return [];
+    return matchingReadingSurfaces(box.displayName ?? box.headerText, roman.pattern, document);
+  }
   function mailboxNeedles(document: DocumentRecord, field: 'from' | 'to', box: MailboxValue) {
     const needles = new Set<string>();
     const name = box.displayName ?? box.headerText;
@@ -84,10 +99,8 @@ export function prepareHeaderMatches(
       for (const n of term.needles) needles.add(n);
       if (address && contactHits.get(term.text)?.has(address))
         needles.add(normalizeText(box.address ?? '', mode));
-      if (roman?.fields.includes(field) && !personal && !(address && registered.has(address))) {
-        for (const surface of matchingReadingSurfaces(name, roman.pattern, document))
-          needles.add(normalizeText(surface, mode));
-      }
+      for (const surface of mailboxReadingSurfaces(document, field, box, roman, personal))
+        needles.add(normalizeText(surface, mode));
     }
     return [...needles];
   }
@@ -139,5 +152,5 @@ export function prepareHeaderMatches(
     }
     return { text, ranges };
   }
-  return { mailboxNeedles, mailboxHeader, subjectHighlights, contactHits };
+  return { mailboxReadingSurfaces, mailboxNeedles, mailboxHeader, subjectHighlights, contactHits };
 }

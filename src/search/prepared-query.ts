@@ -1,6 +1,6 @@
 import type { ParsedQuery, SearchMode, SearchTerm } from '../domain/models';
 import { expandOkuriganaVariants } from './okurigana-variants';
-import { normalizeText } from './text-normalizer';
+import { foldKana, normalizeText } from './text-normalizer';
 
 export interface PreparedTerm extends SearchTerm {
   readonly needle: string;
@@ -8,9 +8,9 @@ export interface PreparedTerm extends SearchTerm {
 }
 
 export function termNeedles(term: SearchTerm, mode: SearchMode): readonly string[] {
-  const needle = normalizeText(term.text, mode);
+  const needle = normalizeText(term.text, mode === 'kana' ? 'normalized' : mode);
   return term.field === 'reading' || (term.field === 'person' && needle.includes('@'))
-    ? [needle]
+    ? [mode === 'kana' ? foldKana(needle) : needle]
     : expandOkuriganaVariants(needle, mode);
 }
 

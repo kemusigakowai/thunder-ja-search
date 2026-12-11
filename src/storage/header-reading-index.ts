@@ -1,5 +1,5 @@
 import type { DocumentRecord, HeaderReading } from '../domain/models';
-import { headerNames } from '../search/readings';
+import { headerNames, READING_DICTIONARY_VERSION } from '../search/readings';
 import { POSTING_SHARD_SIZE } from '../domain/limits';
 import {
   EMPTY_OFFSETS,
@@ -114,11 +114,21 @@ export class ReadingIndexChanges {
   }
 }
 
+/** The version identifies the target dictionary. A cursor means rows still need checking. */
+export async function ensureIndexedDbReadingVersion(tx: IDBTransaction) {
+  const meta = tx.objectStore('meta');
+  if ((await requestValue(meta.get('readingVersion'))) === READING_DICTIONARY_VERSION) return;
+  if (await requestValue(tx.objectStore('documents').count())) meta.put(0, readingCursorKey);
+  else meta.delete(readingCursorKey);
+  meta.put(READING_DICTIONARY_VERSION, 'readingVersion');
+}
+
 export function clearReadingIndex(tx: IDBTransaction) {
   const store = tx.objectStore('meta');
   store.delete(coveredKey);
   store.delete(prefixRange([gramKey]));
   store.delete(readingCursorKey);
+  store.put(READING_DICTIONARY_VERSION, 'readingVersion');
 }
 
 async function missingIn(tx: IDBTransaction): Promise<boolean> {
@@ -174,4 +184,23 @@ export function reusableReadings(
   return names.length === rows.length && names.every((name, i) => rows[i]?.original === name)
     ? rows
     : undefined;
+}
+
+/** A queued body may carry an older snapshot; a freshly prepared header can also
+ * overtake a legacy row. Prefer the newest cache whose names still match. */
+export function mergeHeaderReadings(
+  incoming: DocumentRecord,
+  stored?: DocumentRecord,
+): DocumentRecord {
+  const old = reusableReadings(incoming, stored?.headerReadings);
+  if (
+    !old ||
+    (incoming.headerReadings &&
+      (incoming.headerReadingVersion ?? 1) > (stored?.headerReadingVersion ?? 1))
+  )
+    return incoming;
+  const result = { ...incoming, headerReadings: old };
+  if (stored?.headerReadingVersion === undefined) delete result.headerReadingVersion;
+  else result.headerReadingVersion = stored.headerReadingVersion;
+  return result;
 }

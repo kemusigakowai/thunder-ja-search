@@ -63,6 +63,8 @@ export class SearchPagination {
   }
 
   clear(): void {
+    this.cancelPage();
+    this.hide();
     this.pageIndex = 0;
     this.total = 0;
     this.resultCount.textContent = '';

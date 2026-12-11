@@ -114,6 +114,8 @@ export function decodeDocument(value: unknown): DocumentRecord {
   }
   mailboxes(row.fromValues);
   mailboxes(row.toValues);
+  if (row.headerReadingVersion !== undefined)
+    check(count(row.headerReadingVersion, 1) && row.headerReadings !== undefined);
   if (row.headerReadings !== undefined)
     validateHeaderReadings(row.headerReadings, value as DocumentRecord);
   return value as DocumentRecord;

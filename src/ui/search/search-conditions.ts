@@ -1,3 +1,4 @@
+import { restoreFilterOption } from './search-view';
 import type { UiSettings } from '../shared/view-models';
 import { QueryPills } from './query-pills';
 import { quoteTerm } from '../../search/structured-query';
@@ -28,7 +29,7 @@ export class SearchConditions {
   private readonly previous: {
     text: string;
     structured: ReturnType<QueryPills['prepare']>['structured'];
-    filters: string[];
+    filters: { value: string; account: string | undefined }[];
     contacts: boolean;
     tabOptions: { checked: boolean; override: string | null }[];
     targetFields?: readonly SearchField[];
@@ -107,11 +108,8 @@ export class SearchConditions {
       if (previous.structured) this.pills.restore(previous.structured);
       else this.pills.setText(previous.text);
       this.selects.forEach((s, i) => {
-        const value = previous.filters[i];
-        s.value =
-          value && Array.from(s.options).some((o) => o.value === value)
-            ? value
-            : (s.options[0]?.value ?? '');
+        const saved = previous.filters[i];
+        if (saved) restoreFilterOption(s, saved.value, saved.account);
       });
       this.tabOptions.forEach(({ control, key }, index) => {
         const saved = previous.tabOptions[index];
@@ -173,7 +171,10 @@ export class SearchConditions {
     this.previous.push({
       text: this.text,
       structured: this.pills.prepare().structured,
-      filters: this.selects.map((s) => s.value),
+      filters: this.selects.map((s) => ({
+        value: s.value,
+        account: s.selectedOptions[0]?.dataset.accountScope,
+      })),
       contacts: this.contacts.checked,
       tabOptions: this.tabOptions.map(({ control, key }) => ({
         checked: control.checked,

@@ -1,5 +1,10 @@
 import { prepareHeaderMatches } from './header-matches';
-import { matchingAliases, aliasFields, type CustomAlias } from './custom-alias';
+import {
+  matchingAliases,
+  aliasFields,
+  selectsAddressAlias,
+  type CustomAlias,
+} from './custom-alias';
 import type {
   ContactRecord,
   HighlightRange,
@@ -9,7 +14,7 @@ import type {
   StoredDocument,
 } from '../domain/models';
 import { termSearchesField } from './document-matcher';
-import { headerReadings, matchingReadingSurfaces } from './readings';
+import { headerReadings } from './readings';
 import { prepareRomajiTerm } from './romaji';
 import { findHighlightRanges } from './highlight-ranges';
 export { findHighlightRanges } from './highlight-ranges';
@@ -88,7 +93,14 @@ function bodySnippet(
   let onlyIndirect = false;
   let hasDirectMatch = false;
   for (const value of bodies) {
-    const result = bodyMatches(value, terms, mode, filters, 16);
+    const result = bodyMatches(
+      value,
+      terms,
+      mode,
+      filters,
+      16,
+      stored.content.normalizationVersion,
+    );
     onlySignature &&= result.onlySignature;
     onlyIndirect ||= result.best !== undefined;
     hasDirectMatch ||= result.hasDirectMatch;
@@ -187,6 +199,7 @@ export function createResultPresentation(
     .filter((term) => !term.excluded)
     .map((term) => ({
       ...term,
+      personal: selectsAddressAlias(term, mode, romaji, aliases),
       reading: romaji ? prepareRomajiTerm(term, mode, targets) : null,
     }));
   const subjectRanges = headers.subjectHighlights(stored.document);
@@ -207,7 +220,9 @@ export function createResultPresentation(
     }
     if (term.field === 'reading') {
       const needle = normalizeText(term.text, 'kana');
-      const value = headerReadings(stored.document).find((x) => x.reading.includes(needle));
+      const value = headerReadings(stored.document, term.personal).find((x) =>
+        x.reading.includes(needle),
+      );
       if (value) addDetail('推定読み（' + value.original + '）', value.reading, [needle]);
     }
     const includes = (text: string) => includesNeedle(normalizeText(text, mode), term.needles);
@@ -239,17 +254,15 @@ export function createResultPresentation(
       if (term.reading?.fields.includes(field)) {
         for (const box of boxes) {
           const name = box.displayName ?? box.headerText;
-          const applicable = headers.mailboxNeedles(stored.document, field, box);
-          for (const surface of matchingReadingSurfaces(
-            name,
-            term.reading.pattern,
+          for (const surface of headers.mailboxReadingSurfaces(
             stored.document,
+            field,
+            box,
+            term.reading,
+            term.personal,
           )) {
             const needle = normalizeText(surface, mode);
-            if (
-              applicable.includes(needle) &&
-              (field !== 'from' || !normalizeText(box.headerText, mode).includes(needle))
-            )
+            if (field !== 'from' || !normalizeText(box.headerText, mode).includes(needle))
               addDetail(label, name, [needle]);
           }
         }

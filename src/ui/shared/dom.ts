@@ -16,6 +16,11 @@ export function requireElement<T extends HTMLElement>(
 export function isTypingTarget(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false;
   const editor = target.closest('input, textarea, select, [contenteditable]');
+  if (
+    editor instanceof HTMLInputElement &&
+    ['checkbox', 'radio', 'button', 'submit', 'reset'].includes(editor.type)
+  )
+    return false;
   return editor !== null && editor.getAttribute('contenteditable') !== 'false';
 }
 
@@ -63,6 +68,8 @@ export function errorMessage(error: unknown): string {
     query_too_long: 'errorQueryLength',
     too_many_terms: 'errorQueryTerms',
     stale_snapshot: 'searchStale',
+    search_failed: 'errorSearch',
+    reading_dictionary_unavailable: 'errorReadingDictionary',
     unknown_schema: 'errorSchema',
   };
   return message(key[code] ?? 'errorGeneric');

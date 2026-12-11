@@ -1,3 +1,4 @@
+import { bodyMatches } from './body-matches';
 import type {
   ContactRecord,
   IndexedFieldValue,
@@ -9,11 +10,21 @@ import type {
 import { RankedDocumentValues, matchesContactTerm, termSearchesField } from './document-matcher';
 import { subjectBoundaryBonus } from './japanese-segmenter';
 import { includesNeedle, prepareQuery } from './prepared-query';
-import { aliasFields, matchingAliases, type CustomAlias } from './custom-alias';
-import { bodyRegions, allowedPiece, type BodyFilters } from './body-regions';
+import {
+  aliasFields,
+  matchingAliases,
+  selectsAddressAlias,
+  type CustomAlias,
+} from './custom-alias';
+import {
+  bodyBoundaryCanChangeText,
+  bodyRegions,
+  allowedPiece,
+  type BodyFilters,
+} from './body-regions';
 import { matchesRomajiHeader, prepareRomajiTerm } from './romaji';
 import { headerReading } from './readings';
-import { normalizeText } from './text-normalizer';
+import { stableBodyNeedle, normalizeText } from './text-normalizer';
 
 function occurrences(text: string, needles: readonly string[], limit: number): number {
   const needle = needles[0];
@@ -62,7 +73,9 @@ export function prepareRelevance(
     .filter((t) => !t.excluded && t.needle)
     .map((t) => ({
       ...t,
+      stableNeedles: t.needles.every(stableBodyNeedle),
       kanaNeedle: t.field === 'reading' ? normalizeText(t.text, 'kana') : '',
+      personal: selectsAddressAlias(t, mode, romaji, aliases),
       aliases: matchingAliases(t, mode, romaji, aliases),
       romaji: romaji ? prepareRomajiTerm(t, mode, targets) : null,
     }));
@@ -88,7 +101,15 @@ export function prepareRelevance(
         if (!termSearchesField(term, field, targets)) continue;
         if (fields.has(field) || (field === 'body' && body >= 8)) continue;
         const text = rankedValues.text(value);
-        if (!includesNeedle(text, term.needles)) continue;
+        const fullMatch = includesNeedle(text, term.needles);
+        if (
+          !fullMatch &&
+          (field !== 'body' ||
+            mode === 'literal' ||
+            term.stableNeedles ||
+            !bodyBoundaryCanChangeText(value, filters))
+        )
+          continue;
         if (field === 'body') {
           let chunks = bodies.get(value);
           if (!chunks) {
@@ -101,13 +122,31 @@ export function prepareRelevance(
             }));
             bodies.set(value, chunks);
           }
+          let pieceMatch = false;
           for (const part of chunks) {
+            if (!fullMatch) break;
             if (!allowedPiece(part.piece, term.text, mode, filters)) continue;
-            if (part.piece.kind === 'signature' || part.piece.kind === 'url')
-              low ||= includesNeedle(part.text, term.needles);
-            else if (part.piece.kind === 'quote')
-              quoted ||= includesNeedle(part.text, term.needles);
-            else body += occurrences(part.text, term.needles, 8 - body);
+            const count = occurrences(part.text, term.needles, 8 - body);
+            if (!count) continue;
+            pieceMatch = true;
+            if (part.piece.kind === 'signature' || part.piece.kind === 'url') low = true;
+            else if (part.piece.kind === 'quote') quoted = true;
+            else body += count;
+          }
+          // An eligible phrase may span adjacent pieces, or become searchable after
+          // normalization of a visible interval ending inside a composed character.
+          if (!pieceMatch && chunks.length > 1) {
+            const match = bodyMatches(
+              value,
+              [term],
+              mode,
+              filters,
+              1,
+              stored.content.normalizationVersion,
+            );
+            if (match.best?.priority === 0) body++;
+            else if (match.best?.priority === 1) low = true;
+            else if (match.best?.priority === 2) quoted = true;
           }
           continue;
         }
@@ -121,18 +160,25 @@ export function prepareRelevance(
         if (
           !fields.has(field) &&
           term.romaji &&
-          matchesRomajiHeader(document, { ...term.romaji, fields: [field] }, registered)
+          matchesRomajiHeader(
+            document,
+            { ...term.romaji, fields: [field] },
+            registered,
+            term.personal,
+          )
         )
           fields.add(field);
       }
       for (const alias of term.aliases)
         for (const field of aliasFields(document, term, targets, alias)) fields.add(field);
       if (term.field === 'reading') {
-        if (document.subject && headerReading(document, document.subject).includes(term.kanaNeedle))
-          fields.add('subject');
+        const matches = (name: string) =>
+          /\p{Script=Han}/u.test(name) && headerReading(document, name).includes(term.kanaNeedle);
+        if (matches(document.subject)) fields.add('subject');
         if (
-          [...document.fromValues, ...document.toValues].some((box) =>
-            headerReading(document, box.displayName ?? box.headerText).includes(term.kanaNeedle),
+          !term.personal &&
+          [document.fromValues, document.toValues].some((boxes) =>
+            boxes.some((box) => matches(box.displayName ?? box.headerText)),
           )
         )
           fields.add('from');

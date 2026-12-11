@@ -1,6 +1,5 @@
 import { RETRY_ALARM, restoreIndexSchedule } from '../services/index-recovery';
 import { resumeIndexedDb } from '../storage/legacy-idb/idb-recovery';
-import { readingsChannelName } from '../storage/wait-header-readings';
 import { StorageSupervisor, type StorageFailure } from './storage-supervisor';
 import { IndexedDbIndexReader } from '../storage/legacy-idb/indexed-db-index-reader';
 import {
@@ -8,7 +7,7 @@ import {
   detachSqlitePort,
   sqliteReconnectChannel,
 } from '../storage/sqlite/sqlite-client';
-import { registerSearchCommands } from './search-commands';
+import { registerSearchCommands, reloadSearchTabs } from './search-commands';
 import { IndexDatabase, requestValue, withWriteTransaction } from '../storage/index-database';
 import { SqliteSearchReader } from '../storage/sqlite/sqlite-reader';
 import { IndexMutationWriter } from '../storage/index-mutation-writer';
@@ -103,22 +102,15 @@ async function initialize(): Promise<RuntimeRouter> {
   await writer.finishV2Migration(true);
   let maintenance: Promise<void> | undefined;
   let readingMaintenance: Promise<void> | undefined;
-  const updateReadings = () =>
-    (readingMaintenance ??= writer.backfillHeaderReadings().finally(() => {
-      readingMaintenance = undefined;
-    }));
-  if (typeof BroadcastChannel !== 'undefined') {
-    const requests = new BroadcastChannel(readingsChannelName);
-    requests.onmessage = ({ data }) => {
-      if (typeof data?.request !== 'string') return;
-      void updateReadings().then(
-        () => requests.postMessage({ reply: data.request, ok: true }),
-        () => requests.postMessage({ reply: data.request, ok: false }),
-      );
-    };
-  }
   resumeStorageMaintenance = () => {
-    void updateReadings().catch(() => undefined);
+    if (writer.usesSqlite) storageConnection?.resumeReadingMaintenance();
+    else
+      readingMaintenance ??= writer
+        .backfillHeaderReadings()
+        .catch(() => undefined)
+        .finally(() => {
+          readingMaintenance = undefined;
+        });
     maintenance ??= writer.finishV2Migration().catch(() => {
       maintenance = undefined;
     });
@@ -184,7 +176,9 @@ messenger.runtime.onStartup.addListener(() =>
     .then((router) => router.onStartup())
     .catch(() => undefined),
 );
-messenger.runtime.onInstalled.addListener(() => reconcile(undefined, false));
+messenger.runtime.onInstalled.addListener(async ({ reason }) => {
+  await Promise.all([reconcile(undefined, false), reason === 'update' && reloadSearchTabs()]);
+});
 messenger.folders.onFolderInfoChanged?.addListener((folder, info) => {
   if (info.totalMessageCount !== undefined) void reconcile([folder.id]);
 });
@@ -254,7 +248,9 @@ messenger.permissions.onAdded.addListener((permissions) => {
 messenger.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === RETRY_ALARM) void reconcile(undefined, false);
   if (alarm.name === sqliteResumeAlarm) {
-    void app().catch(() => undefined);
+    void app()
+      .then(() => resumeStorageMaintenance?.())
+      .catch(() => undefined);
   }
   if (alarm.name === 'index-reconcile') {
     resumeStorageMaintenance?.();

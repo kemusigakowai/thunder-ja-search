@@ -24,11 +24,10 @@ import { clearReadingIndex } from '../storage/header-reading-index';
 import { decodeFolder, decodeJob, documentSyncState } from '../storage/record-decoders';
 import type { CustomAlias } from '../search/custom-alias';
 import {
-  calculateHeaderReading,
-  headerNames,
-  needsReadingDictionary,
-  setReadingDictionary,
-} from '../search/readings';
+  currentSqliteHeader,
+  ensureReadingVersion,
+  updateSqliteReadings,
+} from '../storage/sqlite/sqlite-readings';
 import type { PrimaryCommand } from '../storage/sqlite/sqlite-primary-command';
 
 let connection: IDBDatabase | undefined;
@@ -36,7 +35,25 @@ let storage: SqliteIndex | undefined;
 let primary: SqlitePrimary | undefined;
 let activated: Promise<void> | undefined;
 let usable = false;
-let loadingDictionary: Promise<void> | undefined;
+let readingMaintenance: Promise<void> | undefined;
+
+function scheduleReadings() {
+  const target = primary;
+  if (!usable || !target || readingMaintenance || target.index.meta('readingCursor') < 0) return;
+  readingMaintenance = (async () => {
+    while (await updateSqliteReadings(target)) {
+      checkpoint();
+      await pause();
+    }
+  })()
+    .catch(() => {
+      // Leave the cursor at the last committed batch. The background alarm retries it.
+      checkpoint();
+    })
+    .finally(() => {
+      readingMaintenance = undefined;
+    });
+}
 let pendingTimer: ReturnType<typeof setTimeout> | undefined;
 let nextCheckpoint = 0;
 let rebuildTimer: ReturnType<typeof setTimeout> | undefined;
@@ -75,23 +92,14 @@ function checkpoint() {
 async function prepareImported(change: SqliteChange) {
   const row = change.row;
   if (!row) return change;
-  const document = row.document;
-  if (document.syncState?.generation === row.content.generation && document.headerReadings)
+  const document = await currentSqliteHeader(row.document);
+  if (document === row.document && document.syncState?.generation === row.content.generation)
     return change;
-  const names = headerNames(document);
-  if (!document.headerReadings && names.some(needsReadingDictionary)) {
-    loadingDictionary ??= fetch('../reading-dictionary.tsv').then(async (response) => {
-      if (!response.ok) throw Error('reading_dictionary_unavailable');
-      setReadingDictionary(await response.text());
-    });
-    await loadingDictionary;
-  }
   return {
     ...change,
     row: {
       document: {
         ...document,
-        headerReadings: document.headerReadings ?? names.map(calculateHeaderReading),
         syncState: documentSyncState(row.content),
       },
       content: row.content,
@@ -247,10 +255,13 @@ async function activate() {
       index.endBulkLoad();
     }
   }
+  // Also covers a snapshot import partly committed by an older extension.
+  ensureReadingVersion(index);
   usable = true;
   self.postMessage({ type: 'sqlite.available' });
   schedulePending();
   scheduleRebuild();
+  scheduleReadings();
 }
 
 function flushPending() {
@@ -325,7 +336,10 @@ async function handle(request: SqliteRequest, writable: boolean) {
       await prepareFallbackScope(connection, command.folders, command.level);
     const result = primary.mutate(command);
     if (command.type === 'clear') ensureGramsVersion(storage);
-    if (command.type === 'headers' || command.type === 'bodies') schedulePending();
+    if (command.type === 'headers' || command.type === 'bodies') {
+      schedulePending();
+      scheduleReadings();
+    }
     if (
       command.type === 'clear' ||
       (command.type === 'meta' && command.patch.isRunning === false)
@@ -362,6 +376,7 @@ self.onmessage = (event: MessageEvent) => {
     port.onmessage = ({ data }: MessageEvent<Envelope>) => receive(data, port, writable);
     return;
   }
+  if (event.data?.type === 'sqlite.readingMaintenance') scheduleReadings();
   if (event.data?.type === 'sqlite.activate') {
     activated ??= activate().catch((error: unknown) => {
       usable = false;
